@@ -1,0 +1,230 @@
+% Presentasi (9 halaman, bahasa umum) tugas akhir HPC. Kompilasi: bash buat.sh
+% Rincian teknis tiap optimasi: presentasi_lengkap.tex
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{UGM}
+\input{data.tex}
+\newcommand{\g}[1]{\input{grafik/#1.tex}}
+\title{Akselerasi Pipeline RAG pada Asisten Informasi Akademik UGM menggunakan OpenMP dan CUDA}
+\hypersetup{pdfsubject={Tugas akhir mata kuliah HPC}}
+\setlength{\leftmargini}{4.5mm}
+\newcommand{\no}[1]{\tikz[baseline=(x.base)]\node[circle,fill=cOpt,text=ink,inner sep=.7mm,font=\scriptsize\bfseries](x){#1};}
+% orang kecil: #1 = warna
+\tikzset{orang/.pic={\fill[#1](0,.95)circle(.42);\fill[#1](-.62,-.35)[rounded corners=.3mm]--(-.62,.12)[rounded corners=.35mm]--(-.35,.42)--(.35,.42)--(.62,.12)[rounded corners=.3mm]--(.62,-.35)--cycle;}}
+\begin{document}
+
+% ================================================================ 1 sampul
+{\setbeamertemplate{background}{}\setbeamertemplate{footline}{}
+\begin{frame}[plain]\sampul{%
+  \node[navy,anchor=north east,align=right,inner sep=0,font=\fontsize{18}{22}\selectfont\bfseries] (jdl) at ([xshift=-9mm,yshift=-9mm]current page.north east)
+    {Akselerasi Pipeline RAG pada\\Asisten Informasi Akademik UGM\\menggunakan OpenMP dan CUDA};
+  \node[navy,anchor=north east,align=right,inner sep=0,font=\small] (sub) at ([yshift=-3mm]jdl.south east)
+    {Tugas akhir mata kuliah High Performance Computing};
+  \node[navy,anchor=north east,inner sep=0,font=\small] at ([yshift=-5mm]sub.south east)
+    {\renewcommand{\arraystretch}{1.12}\begin{tabular}{@{}l@{\hspace{6mm}}r@{}}
+      Erdizah Ghodi Al Haidar & 24/537670/PA/22787\\
+      Fahmi Abdillah Zain & 24/539422/PA/22904\\
+      Ravif Gayuh Wicaksono & 24/540583/PA/22953\\
+      Nicholas Lim & 24/543264/PA/23075
+    \end{tabular}};}
+\end{frame}}
+
+% ================================================================ 2
+\begin{frame}{Apa yang kami buat?}
+\normalsize
+Chatbot yang menjawab pertanyaan akademik UGM, \textbf{hanya dari dokumen resmi}, lengkap dengan sumbernya. Kalau jawabannya tidak ada di dokumen, ia menolak menjawab.
+\vspace{5mm}
+
+\centering
+\begin{tikzpicture}[node distance=7mm]
+\node[kotak,text width=26mm,inner sep=2mm,font=\small](a){\textbf{Pertanyaan}\\[.5mm]\footnotesize ``Apa syarat cuti akademik?''};
+\node[kotak,text width=27mm,inner sep=2mm,font=\small,right=of a](b){\textbf{Cari}\\[.5mm]\footnotesize potongan dokumen yang paling cocok};
+\node[kotak,text width=27mm,inner sep=2mm,font=\small,right=of b](c){\textbf{Susun jawaban}\\[.5mm]\footnotesize AI membaca potongan itu};
+\node[kuat,text width=22mm,inner sep=2mm,right=of c,font=\small](d){\textbf{Jawaban}\\[.5mm]\footnotesize\normalfont + sumbernya};
+\draw[panah,line width=.9pt](a)--(b);\draw[panah,line width=.9pt](b)--(c);\draw[panah,line width=.9pt](c)--(d);
+\end{tikzpicture}
+\vspace{6mm}
+
+\raggedright
+\textbf{Kenapa butuh HPC?}
+\begin{itemize}\setlength{\itemsep}{1mm}
+\item Dokumen yang harus dicari bisa sampai \textbf{jutaan potongan}.
+\item \textbf{Banyak orang} bertanya pada waktu yang sama.
+\item Semuanya harus jalan di \textbf{satu laptop}.
+\end{itemize}
+\end{frame}
+
+% ================================================================ 3
+\begin{frame}{Letak HPC-nya di mana?}
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[cpu,minimum width=25mm,minimum height=13mm,font=\footnotesize](a) at (0,0){Baca dokumen\\{\scriptsize sekali di awal}};
+\node[cpu,minimum width=25mm,minimum height=10mm,font=\footnotesize](b) at (35,7){Cari kata\\kunci};
+\node[gpu,minimum width=25mm,minimum height=10mm,font=\footnotesize](c) at (35,-7){Cari makna};
+\node[gpu,minimum width=25mm,minimum height=13mm,font=\footnotesize](d) at (70,0){Urutkan\\ulang};
+\node[gpu,minimum width=25mm,minimum height=13mm,font=\footnotesize](e) at (105,0){AI menyusun\\jawaban};
+\draw[panah](a)--(b);\draw[panah](a)--(c);\draw[panah](b)--(d);\draw[panah](c)--(d);\draw[panah](d)--(e);
+\foreach \n/\p in {1/a,2/b,3/c,4/d,5/e}\node[circle,fill=cOpt,text=ink,inner sep=.7mm,font=\scriptsize\bfseries] at (\p.north west){\n};
+\draw[fill=cpuT,draw=cBase!60](-12,-17.5)rectangle++(3,2);\node[ket,anchor=west] at (-8.5,-16.5){di CPU};
+\draw[fill=gpuT,draw=cRef!70](8,-17.5)rectangle++(3,2);\node[ket,anchor=west] at (11.5,-16.5){di GPU};\node[ket,anchor=west,text=ink] at (28,-16.5){Langkah 2 dan 3 berjalan bersamaan, jadi CPU dan GPU tidak saling menunggu.};
+\end{tikzpicture}
+\vspace{.8mm}
+
+\small\renewcommand{\arraystretch}{1.14}
+\begin{tabular}{@{}cL{28mm}L{66mm}N{32mm}@{}}\toprule
+ & \hd{Bagian} & \hd{Yang dioptimasi} & \hd{Teknik HPC}\\\midrule
+\no{1} & Baca dokumen & 8 proses membaca bersamaan & Multiprocessing\\
+\no{2} & Cari kata kunci & dibagi ke banyak core CPU & OpenMP\\
+\no{3} & Cari makna & dihitung serentak di GPU & CUDA\\
+\no{4} & Urutkan ulang & angka lebih ringkas, banyak sekaligus & FP16 + batching\\
+\no{5} & Susun jawaban & 4 jawaban dikerjakan bersamaan & Batching LLM\\\bottomrule
+\end{tabular}
+\end{frame}
+
+% ================================================================ 4
+\begin{frame}{Sebelum dioptimasi: yang lambat di mana?}
+\centering\g{awam_profil}
+\vspace{5mm}
+
+\raggedright\normalsize
+\begin{itemize}\setlength{\itemsep}{1.6mm}
+\item Di dokumen resmi, yang paling lama adalah \textbf{mengurutkan ulang} (\uRrPct\%).
+\item Kalau datanya besar, \textbf{pencariannya} ikut lambat (\lVekPct\% + \lBmPct\%).
+\item Kami mengoptimasi bagian yang \textbf{terbukti lambat}, bukan menebak.
+\end{itemize}
+\sumber{Waktu mencari untuk satu pertanyaan, sebelum dioptimasi, belum termasuk AI menyusun jawaban. Diukur \tglUkur.}
+\end{frame}
+
+% ================================================================ 5
+\begin{frame}{CUDA: ribuan pekerja di GPU}
+\begin{columns}[T,onlytextwidth]
+\column{.42\textwidth}\centering
+\textbf{Sebelum: 1 pekerja}\par\vspace{2mm}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\pic[scale=3.2] at (1,-10){orang=cBase};
+\foreach \r in {0,...,5}\foreach \c in {0,...,9}{\fill[stub](9+\c*4.2,-\r*3.6)rectangle++(3.6,-2.8);}
+\fill[cBase!55](9,0)rectangle++(3.6,-2.8);
+\draw[panah,cBase](3.4,-6.2)--(8.6,-2);
+\end{tikzpicture}\par\vspace{1mm}
+{\footnotesize memeriksa potongan satu per satu}
+\column{.52\textwidth}\centering
+\textbf{Sesudah: ribuan pekerja serentak}\par\vspace{2mm}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\foreach \r in {0,...,5}\foreach \c in {0,...,9}{\fill[cOpt!35](\c*6,-\r*3.6)rectangle++(5.2,-2.8);\pic[scale=.95] at (\c*6+2.6,-\r*3.6-1.75){orang=cOpt!80!black};}
+\end{tikzpicture}\par\vspace{1mm}
+{\footnotesize tiap pekerja mengurus potongannya sendiri}
+\end{columns}
+\vspace{4mm}
+
+\begin{columns}[c,onlytextwidth]
+\column{.52\textwidth}\g{awam_vektor}
+\column{.46\textwidth}
+\besar{\lXVek× lebih cepat}{\small\color{ink}mencari makna di 1 juta potongan teks}
+\end{columns}
+\vspace{1.5mm}\small
+\textbf{Kenapa cocok di GPU?} Tiap potongan bisa dihitung sendiri-sendiri, jadi bisa dibagi ke ribuan pekerja tanpa saling menunggu.
+\sumber{Dibanding CPU 1 thread. 1 juta potongan adalah data uji buatan: dipakai untuk mengukur kecepatan, bukan ketepatan.}
+\end{frame}
+
+% ================================================================ 6
+\begin{frame}{OpenMP: membagi tugas ke banyak core CPU}
+\begin{columns}[T,onlytextwidth]
+\column{.55\textwidth}\centering
+\begin{tikzpicture}[x=1mm,y=1mm]
+\foreach \s/\c in {0/cBase,1/cOpt,2/cRef,3/cLain}{
+  \foreach \r in {0,...,2}\foreach \k in {0,...,2}{\fill[\c!40](\s*19+\k*5,-\r*4)rectangle++(4.4,-3.2);}
+  \node[ket,text=ink] at (\s*19+7.2,3.6){rak \the\numexpr\s+1\relax};
+  \pic[scale=2.6] at (\s*19+7.2,-19.6){orang=\c!85!black};
+  \draw[panah](\s*19+7.2,-12.4)--(\s*19+7.2,-15.6);
+  \draw[panah](\s*19+7.2,-21.2)--(35.7+\s*3-4.5,-27.6);}
+\node[kuat,font=\footnotesize] at (35.7,-30.4){gabungkan yang terbaik};
+\end{tikzpicture}
+\column{.42\textwidth}\small
+\begin{itemize}\setlength{\itemsep}{2mm}
+\item Dokumen dibagi menjadi \textbf{rak-rak}.
+\item Tiap core mengurus \textbf{raknya sendiri}, jadi tidak saling mengganggu.
+\item Masing-masing membawa hasil terbaiknya, lalu \textbf{digabung}.
+\end{itemize}
+\end{columns}
+\vspace{4mm}
+
+\begin{columns}[c,onlytextwidth]
+\column{.52\textwidth}\g{awam_bm}
+\column{.46\textwidth}
+\besar{\lXBm× lebih cepat}{\small\color{ink}mencari kata kunci di 1 juta potongan teks}
+\end{columns}
+\sumber{Gabungan dua hal: kode ditulis ulang ke C++ (\omOneX×), lalu dibagi ke 8 thread (\omDelapan×), diukur di uji terpisah. Di aplikasi, total terhadap versi Python: \lXBm×.}
+\end{frame}
+
+% ================================================================ 7
+\begin{frame}{FP16 dan batching: lebih ringkas, dan sekaligus banyak}
+\begin{columns}[T,onlytextwidth]
+\column{.47\textwidth}
+\textbf{FP16: angka yang lebih ringkas}\par\vspace{2.5mm}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[ket,anchor=east,text=ink] at (-1,-2){32 bit};\foreach \k in {0,...,31}\fill[cBase!60](\k*1.5,0)rectangle++(1.2,-4);
+\node[ket,anchor=east,text=ink] at (-1,-9){16 bit};\foreach \k in {0,...,15}\fill[cOpt!80](\k*1.5,-7)rectangle++(1.2,-4);
+\end{tikzpicture}
+\vspace{2mm}
+
+\small Angka separuh lebih pendek, jadi GPU lebih cepat menghitung. Ketepatannya \textbf{tetap sama}.
+\vspace{2mm}
+
+\g{awam_rerank}
+
+\vspace{2.5mm}
+
+\besar{\rrUx× lebih cepat}{\small\color{ink}mengurutkan ulang, dokumen resmi}
+\column{.49\textwidth}
+\textbf{Batching: seperti lift}\par\vspace{2.5mm}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[ket,anchor=east,text=ink] at (-1,-2.5){Sebelum};
+\foreach \k in {0,...,3}{\draw[garis,fill=cpuT](\k*15,0)rectangle++(8,-6);\pic[scale=2] at (\k*15+4,-3.9){orang=cBase};}
+\node[ket,anchor=east,text=ink] at (-1,-12.5){Sesudah};
+\draw[garis,fill=gpuT](0,-9.5)rectangle++(24,-6);\foreach \k in {0,...,3}\pic[scale=2] at (\k*5.6+3.6,-13.4){orang=cOpt!85!black};
+\end{tikzpicture}
+\vspace{2mm}
+
+\small Semua yang sedang menunggu \textbf{diangkut sekaligus}, tidak satu per satu.
+\vspace{2mm}
+
+\begin{itemize}\setlength{\itemsep}{2mm}
+\item \textbf{Pencarian:} kapasitas naik \textbf{\batQ\%}.
+\item \textbf{AI:} 4 jawaban dikerjakan bersamaan, \textbf{\tXser×} lebih banyak teks per detik.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ================================================================ 8
+\begin{frame}{Optimasi mana yang paling berpengaruh?}
+\centering\g{awam_abl}
+\vspace{4mm}
+
+\raggedright\normalsize
+\begin{itemize}\setlength{\itemsep}{1.6mm}
+\item CUDA dan OpenMP mempercepat \textbf{pencarian}, tetapi total baru \textbf{\amGot×}.
+\item Sebabnya, \textbf{mengurutkan ulang} (\rrShare\% waktu) belum disentuh.
+\item Begitu FP16 dipakai di situ, total menjadi \textbf{\amFp×}.
+\end{itemize}
+\inti{Pelajarannya: secepat apa pun satu bagian, hasilnya dibatasi bagian yang belum dioptimasi.}
+\end{frame}
+
+% ================================================================ 9
+\begin{frame}{Hasil dan kesimpulan}
+\begin{columns}[T,onlytextwidth]
+\column{.24\textwidth}\centering\besar{\qLx×}{\small\color{ink}lebih banyak pencarian per detik}
+\column{.24\textwidth}\centering\besar{\pLxMed×}{\small\color{ink}lebih singkat menunggu pencarian\textsuperscript{*}}
+\column{.24\textwidth}\centering\besar{\tXser×}{\small\color{ink}lebih banyak teks AI per detik}
+\column{.24\textwidth}\centering\besar{\bdaX×}{\small\color{ink}lebih cepat menyiapkan dokumen}
+\end{columns}
+\vspace{6mm}
+
+\normalsize
+\begin{itemize}\setlength{\itemsep}{2mm}
+\item \textbf{HPC-nya:} CUDA di GPU, OpenMP di CPU, FP16, batching, dan multiprocessing.
+\item \textbf{Optimasinya:} tiap bagian yang terbukti lambat dijawab satu teknik yang cocok.
+\item \textbf{Ketepatan pencarian tetap sama} di \rcN{} pertanyaan uji, hanya lebih cepat.
+\item \textbf{Yang masih lambat:} AI menyusun jawaban, karena memori GPU hanya 8 GB.
+\end{itemize}
+\sumber{Pencarian per detik: 1 juta potongan, 100 pengguna. \textsuperscript{*}p95, 50 pengguna, dihitung dari run median (rata-rata 3 run: \pLx×, terangkat satu run yang menyimpang). AI: total seluruh pengguna, program yang sama, 50 pengguna. Isi jawaban AI belum dievaluasi. Diukur \tglUkur.}
+\end{frame}
+\end{document}

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -73,7 +74,7 @@ def _save(fig, out: Path, name: str, note: str = "") -> Path:
 
 def fig_retrieval(lt: dict, out: Path, metric: str, name: str, title: str, ylabel: str, log: bool) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
-    for ax, (col, sub) in zip(axes, (("ugm", "KB resmi UGM (1.920 chunk)"), ("dummy_l", "Korpus sintetis 10⁶ chunk"))):
+    for ax, (col, sub) in zip(axes, (("ugm", "KB resmi UGM"), ("dummy_l", "Korpus sintetis 10⁶ chunk"))):
         for mode, color, lbl in (("baseline", BASE, "Baseline"), ("optimized", OPT, "Optimized")):
             d = lt.get((mode, col, False))
             if not d:
@@ -130,11 +131,21 @@ def fig_stages(lt: dict, out: Path) -> None:
     _save(fig, out, "fig3_stage_breakdown.png", "Angka di dalam batang = ms. Baseline: NumPy/SciPy/FP32; optimized: CUDA/OpenMP/FP16.")
 
 
-def fig_ablation(root: Path, out: Path) -> None:
+def ablation_file(root: Path) -> Path | None:
+    """Ablation yang dirujuk comparison.md (agar grafik & tabel satu sumber); bila tidak ada, yang terbaru."""
+    cmp = root / "comparison.md"
+    m = re.search(r"ablation/(ablation-[\w-]+)\.md", cmp.read_text(encoding="utf-8")) if cmp.exists() else None
+    if m and (root / "ablation" / f"{m.group(1)}.json").exists():
+        return root / "ablation" / f"{m.group(1)}.json"
     files = sorted((root / "ablation").glob("ablation-*.json"))
-    if not files:
+    return files[-1] if files else None
+
+
+def fig_ablation(root: Path, out: Path) -> None:
+    path = ablation_file(root)
+    if path is None:
         return
-    rep = json.loads(files[-1].read_text())
+    rep = json.loads(path.read_text())
     res = rep["collections"].get("dummy_l")
     if not res:
         return
@@ -153,7 +164,7 @@ def fig_ablation(root: Path, out: Path) -> None:
         ax.grid(axis="x", visible=False)
     fig.suptitle("Ablation kumulatif — 10⁶ chunk (setiap batang menambah satu optimasi)", x=0.01, ha="left",
                  fontsize=12, fontweight="bold", color=INK)
-    _save(fig, out, "fig4_ablation.png", f"Sumber: {files[-1].name}. Biru = baseline, oranye = setelah optimasi.")
+    _save(fig, out, "fig4_ablation.png", f"Sumber: {path.name}. Biru = baseline, oranye = setelah optimasi.")
 
 
 def _latest_kernels(root: Path) -> dict | None:
@@ -295,11 +306,14 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--since", default=datetime.now().strftime("%Y%m%d"))
     ap.add_argument("--llm-ref", default="results/loadtest/20261120-120322_baseline_ugm")
+    ap.add_argument("--out", type=Path, default=root / "figures")
     a = ap.parse_args(argv)
-    out = root / "figures"
+    out = a.out
+    lt = latest_loadtests(root, a.since)
+    if not lt:  # tanpa penjaga ini grafik lama tertimpa grafik kosong
+        raise SystemExit(f"Tidak ada uji beban sejak {a.since}; grafik tidak diubah. Pakai --since YYYYMMDD.")
     out.mkdir(parents=True, exist_ok=True)
     style()
-    lt = latest_loadtests(root, a.since)
     print("Menulis grafik ke", out)
     fig_retrieval(lt, out, "e2e_p95_ms", "fig1_retrieval_p95.png", "Latensi retrieval p95 vs jumlah pengguna",
                   "Latensi p95 (skala log)", log=True)

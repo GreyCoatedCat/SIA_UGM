@@ -1,0 +1,24 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[lbl,anchor=east,align=right]at(-.1,0.29){Baseline};
+\fill[cBase](0.000,0.00)rectangle(3.682,0.58);
+\node[font=\scriptsize\bfseries,text=white,inner sep=0]at(1.841,0.29){74};
+\fill[cOpt](3.712,0.00)rectangle(5.378,0.58);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(4.545,0.29){34};
+\fill[cRef](5.408,0.00)rectangle(8.939,0.58);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(7.173,0.29){71};
+\fill[cLain](8.969,0.00)rectangle(9.570,0.58);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(9.269,0.29){13};
+\node[lbl,anchor=west,font=\scriptsize\bfseries]at(9.65,0.29){191 ms};
+\node[lbl,anchor=east,align=right]at(-.1,-0.57){Optimized};
+\fill[cBase](0.000,-0.86)rectangle(0.204,-0.28);
+\fill[cOpt](0.234,-0.86)rectangle(0.415,-0.28);
+\fill[cRef](0.445,-0.86)rectangle(2.096,-0.28);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(1.271,-0.57){33};
+\fill[cLain](2.126,-0.86)rectangle(2.641,-0.28);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(2.384,-0.57){11};
+\node[lbl,anchor=west,font=\scriptsize\bfseries]at(2.72,-0.57){53 ms};
+\fill[cBase](0.00,0.80)rectangle++(.22,.22);\node[lbl,anchor=west]at(0.24,0.91){Pencarian vektor};
+\fill[cOpt](2.52,0.80)rectangle++(.22,.22);\node[lbl,anchor=west]at(2.76,0.91){BM25};
+\fill[cRef](3.64,0.80)rectangle++(.22,.22);\node[lbl,anchor=west]at(3.88,0.91){Rerank};
+\fill[cLain](5.00,0.80)rectangle++(.22,.22);\node[lbl,anchor=west]at(5.24,0.91){Embedding + lain-lain};
+\end{tikzpicture}

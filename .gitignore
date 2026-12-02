@@ -51,6 +51,11 @@ results/loadtest/live/
 # trace timeline profiling (±14 MB) — bangkitkan ulang dengan: python -m tools.profile_gpu
 results/profiling/*.json
 
+# ---------------------------------------------------------------- font berlisensi
+# Gama Sans / Proxima Nova ditaruh sendiri oleh pengguna, jangan ikut ter-commit
+ui/assets/fonts/*
+!ui/assets/fonts/.gitkeep
+
 # ---------------------------------------------------------------- log
 *.log
 nohup.out

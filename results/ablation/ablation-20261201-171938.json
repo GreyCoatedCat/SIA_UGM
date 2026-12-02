@@ -1,0 +1,191 @@
+{
+  "created": "2026-12-01T17:14:16",
+  "users": 32,
+  "duration_s": 20.0,
+  "collections": {
+    "ugm": [
+      {
+        "step": "baseline",
+        "single_ms": {
+          "embed_query": 3.911,
+          "search_vector": 0.284,
+          "search_bm25": 0.085,
+          "fusion": 0.064,
+          "fetch_chunks": 0.145,
+          "rerank": 142.876,
+          "total": 147.623
+        },
+        "throughput": {
+          "qps": 6.86,
+          "p50_ms": 4660.9,
+          "p95_ms": 4724.6,
+          "completed": 168
+        }
+      },
+      {
+        "step": "+cuda_topk",
+        "single_ms": {
+          "embed_query": 3.74,
+          "search_vector": 0.163,
+          "search_bm25": 0.117,
+          "fusion": 0.074,
+          "fetch_chunks": 0.152,
+          "rerank": 142.209,
+          "total": 146.945
+        },
+        "throughput": {
+          "qps": 6.84,
+          "p50_ms": 4678.8,
+          "p95_ms": 4751.0,
+          "completed": 168
+        }
+      },
+      {
+        "step": "+bm25_openmp",
+        "single_ms": {
+          "embed_query": 3.71,
+          "search_vector": 0.162,
+          "search_bm25": 0.245,
+          "fusion": 0.071,
+          "fetch_chunks": 0.147,
+          "rerank": 139.571,
+          "total": 143.894
+        },
+        "throughput": {
+          "qps": 6.83,
+          "p50_ms": 4682.7,
+          "p95_ms": 4753.9,
+          "completed": 168
+        }
+      },
+      {
+        "step": "+fp16",
+        "single_ms": {
+          "embed_query": 4.859,
+          "search_vector": 0.162,
+          "search_bm25": 0.24,
+          "fusion": 0.071,
+          "fetch_chunks": 0.141,
+          "rerank": 51.279,
+          "total": 57.179
+        },
+        "throughput": {
+          "qps": 16.62,
+          "p50_ms": 1929.0,
+          "p95_ms": 1960.9,
+          "completed": 364
+        }
+      },
+      {
+        "step": "+batching",
+        "single_ms": {
+          "embed_query": 4.779,
+          "search_vector": 0.165,
+          "search_bm25": 0.244,
+          "fusion": 0.069,
+          "fetch_chunks": 0.137,
+          "rerank": 54.998,
+          "total": 60.686
+        },
+        "throughput": {
+          "qps": 15.77,
+          "p50_ms": 2041.1,
+          "p95_ms": 2093.1,
+          "completed": 337
+        }
+      }
+    ],
+    "dummy_l": [
+      {
+        "step": "baseline",
+        "single_ms": {
+          "embed_query": 4.396,
+          "search_vector": 70.727,
+          "search_bm25": 32.908,
+          "fusion": 0.085,
+          "fetch_chunks": 0.226,
+          "rerank": 73.371,
+          "total": 183.709
+        },
+        "throughput": {
+          "qps": 5.3,
+          "p50_ms": 6043.2,
+          "p95_ms": 6105.6,
+          "completed": 137
+        }
+      },
+      {
+        "step": "+cuda_topk",
+        "single_ms": {
+          "embed_query": 3.952,
+          "search_vector": 6.569,
+          "search_bm25": 32.861,
+          "fusion": 0.084,
+          "fetch_chunks": 0.185,
+          "rerank": 74.393,
+          "total": 119.527
+        },
+        "throughput": {
+          "qps": 7.93,
+          "p50_ms": 4021.0,
+          "p95_ms": 4097.0,
+          "completed": 191
+        }
+      },
+      {
+        "step": "+bm25_openmp",
+        "single_ms": {
+          "embed_query": 4.002,
+          "search_vector": 6.564,
+          "search_bm25": 3.758,
+          "fusion": 0.088,
+          "fetch_chunks": 0.179,
+          "rerank": 79.489,
+          "total": 93.796
+        },
+        "throughput": {
+          "qps": 9.68,
+          "p50_ms": 3283.8,
+          "p95_ms": 3368.4,
+          "completed": 226
+        }
+      },
+      {
+        "step": "+fp16",
+        "single_ms": {
+          "embed_query": 4.891,
+          "search_vector": 6.489,
+          "search_bm25": 2.801,
+          "fusion": 0.086,
+          "fetch_chunks": 0.183,
+          "rerank": 29.488,
+          "total": 45.178
+        },
+        "throughput": {
+          "qps": 19.32,
+          "p50_ms": 1615.6,
+          "p95_ms": 1773.0,
+          "completed": 419
+        }
+      },
+      {
+        "step": "+batching",
+        "single_ms": {
+          "embed_query": 4.95,
+          "search_vector": 7.386,
+          "search_bm25": 4.12,
+          "fusion": 0.105,
+          "fetch_chunks": 0.181,
+          "rerank": 33.173,
+          "total": 51.409
+        },
+        "throughput": {
+          "qps": 30.7,
+          "p50_ms": 1042.8,
+          "p95_ms": 1081.2,
+          "completed": 642
+        }
+      }
+    ]
+  }
+}

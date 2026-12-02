@@ -1,0 +1,684 @@
+% Presentasi tugas akhir HPC. Kompilasi:  bash buat.sh   (lualatex 2x; angka & grafik dari ../../results/)
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{UGM}
+\input{data.tex}
+
+% ---- isi bila perlu (dikosongkan = tidak dicetak) ----
+\newcommand{\kelompok}{}   % mis. KELOMPOK 01
+\newcommand{\anggota}{}    % mis. Nama A (NIM) \\ Nama B (NIM)
+
+\newcommand{\g}[1]{\input{grafik/#1.tex}}
+\title{Akselerasi Pipeline RAG pada Asisten Informasi Akademik UGM menggunakan OpenMP dan CUDA}
+\hypersetup{pdftitle={Akselerasi Pipeline RAG pada Asisten Informasi Akademik UGM menggunakan OpenMP dan CUDA},pdfsubject={Tugas akhir mata kuliah HPC}}
+\begin{document}
+
+% ======================================================================= sampul
+{\setbeamertemplate{background}{}\setbeamertemplate{footline}{}
+\begin{frame}[plain]\sampul{%
+  \node[navy,anchor=north east,font=\small\bfseries] at ([xshift=-9mm,yshift=-9mm]current page.north east){\kelompok};
+  \node[navy,anchor=north east,align=right,inner sep=0,font=\fontsize{18}{22.5}\selectfont\bfseries] (jdl) at ([xshift=-9mm,yshift=-16mm]current page.north east)
+    {Akselerasi Pipeline RAG pada\\Asisten Informasi Akademik UGM\\menggunakan OpenMP dan CUDA};
+  \node[navy,anchor=north east,align=right,inner sep=0,font=\small] at ([yshift=-4mm]jdl.south east)
+    {Tugas akhir mata kuliah High Performance Computing\\[1mm]\anggota};}
+\end{frame}}
+
+% ======================================================================= 01
+\begin{frame}{Masalah: informasi akademik tersebar, dan jawabannya harus bisa ditelusuri}
+\begin{columns}[T,onlytextwidth]
+\column{.52\textwidth}
+\textbf{Skenario}\par\vspace{.5mm}
+Mahasiswa bertanya soal cuti, UKT, SKS, kalender, atau beasiswa. Jawabannya ada di peraturan rektor, panduan, dan pengumuman yang tebal dan terpisah.
+\vspace{2mm}
+
+\textbf{Yang dibangun}
+\begin{itemize}\setlength{\itemsep}{.6mm}
+\item Chatbot lokal yang \textbf{hanya menjawab dari dokumen resmi}, setiap fakta diberi sitasi [n].
+\item Bila tidak ada konteks yang relevan, LLM tidak dipanggil sama sekali.
+\item Seluruhnya berjalan di satu laptop: RTX 5050 8 GB, Core i5-13450HX, RAM 16 GB.
+\end{itemize}
+\column{.44\textwidth}
+\textbf{Kenapa ini masalah HPC}\par\vspace{1mm}
+\begin{tikzpicture}[node distance=2.2mm]
+\node[kotak,text width=58mm,align=left](a){\textbf{Banyak penanya sekaligus.} Baseline melayani satu per satu: di 50 pengguna ke atas, throughput berhenti di \qUb{} kueri/s.};
+\node[kotak,below=of a,text width=58mm,align=left](b){\textbf{Korpus bisa besar.} Pada $10^6$ chunk, mencari konteks saja butuh $O(N\cdot d)$ = 384 juta perkalian per kueri.};
+\node[kotak,below=of b,text width=58mm,align=left](c){\textbf{Sumber daya sempit.} LLM, embedder, reranker, dan indeks berebut VRAM 8 GB yang sama.};
+\end{tikzpicture}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 02
+\begin{frame}{Cara kerja: Retrieval-Augmented Generation}
+\centering
+\begin{tikzpicture}[node distance=5mm and 4.2mm]
+\node[lbl,navy,font=\scriptsize\bfseries,anchor=west] (off) at (0,0){Fase offline: sekali, atau saat dokumen bertambah};
+\node[kotak,anchor=west](d) at (0,-.85){Dokumen resmi\\PDF / HTML};
+\node[cpu,right=of d](p){Parsing\\+ cleaning};
+\node[cpu,right=of p](c){Chunk 180 kata\\+ judul bagian};
+\node[gpu,right=of c](e){Embedding\\e5-small, 384 dim};
+\node[kuat,right=of e](i){Indeks vektor\\+ indeks BM25};
+\foreach \a/\b in {d/p,p/c,c/e,e/i}\draw[panah](\a)--(\b);
+\node[lbl,navy,font=\scriptsize\bfseries,anchor=west] at (0,-2.05){Fase online: setiap pertanyaan};
+\node[kotak,anchor=west](q) at (0,-3.35){Pertanyaan};
+\node[gpu,right=of q](eq){Embed\\kueri};
+\node[gpu,above right=-1.2mm and 5mm of eq](v){Vektor\\top-50};
+\node[cpu,below right=-1.2mm and 5mm of eq](b){BM25\\top-50};
+\node[cpu,right=15mm of eq,xshift=7mm](r){Fusi RRF\\20 kandidat};
+\node[gpu,right=of r](rr){Rerank\\cross-encoder};
+\node[kotak,right=of rr,draw=cOpt!70](th){Ambang\\relevansi 0,10};
+\node[gpu,right=of th](l){LLM 9B\\Q4};
+\node[kuat,right=of l](a){Jawaban\\+ sitasi [n]};
+\draw[panah](q)--(eq);\draw[panah](eq)--(v);\draw[panah](eq)--(b);\draw[panah](v)--(r);\draw[panah](b)--(r);
+\foreach \x/\y in {r/rr,rr/th,th/l,l/a}\draw[panah](\x)--(\y);
+\node[ket,below=4mm of th,text width=34mm,align=center](no){tidak ada yang lolos:\\tolak, LLM tidak dipanggil};
+\draw[panah,cOpt!80!black](th)--(no);
+\draw[fill=cpuT,draw=cBase!60](0,-5.15)rectangle++(.28,.2);\node[ket,anchor=west]at(.32,-5.05){dikerjakan CPU};
+\draw[fill=gpuT,draw=cRef!70](2.6,-5.15)rectangle++(.28,.2);\node[ket,anchor=west]at(2.92,-5.05){dikerjakan GPU (mode optimized)};
+\end{tikzpicture}
+\inti{Pencarian vektor menangkap makna, BM25 menangkap istilah persis. Keduanya digabung lalu diurutkan ulang.}
+\end{frame}
+
+% ======================================================================= 03
+\begin{frame}{Dua mode di aplikasi yang sama, jadi bisa dibandingkan langsung}
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.42}
+\begin{tabular}{@{}N{30mm}L{42mm}L{64mm}@{}}
+\toprule
+\hd{Tahap} & \hd{Baseline} & \hd{Optimized}\\\midrule
+Pencarian vektor & NumPy, CPU 1 thread & Kernel CUDA buatan sendiri, FP16\\
+BM25 & SciPy CSC, sekuensial & C++ OpenMP, 8 thread\\
+Rerank \& embedding & PyTorch FP32 & FP16 autocast (tensor core)\\
+Banyak permintaan & satu per satu & dynamic batching (maks 16) + overlap CPU--GPU\\
+LLM & 1 permintaan per waktu & continuous batching, 4 slot\\
+Build indeks & 1 proses, batch 1 & 8 proses, batch 64 FP16\\\bottomrule
+\end{tabular}
+\vspace{2.5mm}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}\scriptsize
+\textbf{Cara mengukur.} Uji beban Locust 1/10/50/100 pengguna, 3 ulangan, baseline dan optimized dalam satu sesi (\tglUkur). \nRun{} run, \nGagal{} permintaan gagal.
+\column{.48\textwidth}\scriptsize
+\textbf{Korpus.} KB resmi \nUgm{} chunk dan korpus sintetis $10^6$ chunk. Vektor korpus sintetis \textbf{acak}: sah untuk latensi, bukan untuk relevansi.
+\end{columns}
+\end{frame}
+
+\bagian{1}{Mencari bottleneck}{Optimasi dimulai dari profil, bukan dari tebakan}
+
+% ======================================================================= 04
+\begin{frame}{Profil baseline: bottleneck-nya berbeda di tiap skala}
+\centering\g{profil}
+\vspace{1mm}
+\begin{columns}[T,onlytextwidth]
+\column{.31\textwidth}\besar{\uRrPct\%}{waktu retrieval KB resmi habis di \textbf{rerank}. Pencarian nyaris gratis.}
+\column{.31\textwidth}\besar{\lVekPct\% + \lBmPct\%}{di $10^6$ chunk, \textbf{vektor + BM25} ikut mendominasi, sisanya rerank \lRrPct\%.}
+\column{.31\textwidth}\besar{\llmPct\%}{waktu satu jawaban utuh adalah \textbf{LLM}; retrieval tidak terasa per jawaban.}
+\end{columns}
+\sumber{Rata-rata per permintaan, 1 pengguna, lewat HTTP. Porsi LLM dari uji end-to-end baseline di llama-server, 1 pengguna. Sumber: results/comparison.md.}
+\end{frame}
+
+% ======================================================================= 05
+\begin{frame}{Peta optimasi: tiap bottleneck dijawab satu teknik}
+\centering\fontsize{7.8}{9.6}\selectfont
+\renewcommand{\arraystretch}{1.42}
+\begin{tabular}{@{}L{35mm}N{38mm}L{29mm}L{30mm}@{}}
+\toprule
+\hd{Bottleneck terukur} & \hd{Teknik} & \hd{Jenis paralelisme} & \hd{Kode}\\\midrule
+Vektor $O(N\cdot d)$ di 1 thread & Kernel CUDA + radix-select & satu warp per baris & cpp/src/topk\_cuda.cu\\
+BM25: akumulasi 1 thread & OpenMP per segmen dokumen & memori bersama & cpp/src/bm25\_omp.cpp\\
+Rerank compute-bound & FP16 (autocast) & tensor core GPU & rag/models/\\
+Satu permintaan per giliran & Dynamic batching & batch antar-permintaan & rag/batching.py\\
+CPU dan GPU saling menunggu & Overlap BM25 dan vektor & paralel tugas CPU--GPU & rag/service.py\\
+LLM satu permintaan per waktu & Continuous batching 4 slot & batching per token & tools/llm\_server.py\\
+Build: parsing \& embedding & Pool proses LPT + batch FP16 & tugas + pipeline & rag/ingest.py\\\bottomrule
+\end{tabular}
+\inti{Tiap teknik menjawab satu tahap yang terukur mahal. Cara kerjanya di bagian berikut.}
+\end{frame}
+
+\bagian{2}{Mekanisme optimasi}{Bagaimana tiap teknik bekerja, dan kenapa hasilnya lebih cepat}
+
+% ======================================================================= 06
+\begin{frame}[fragile]{CUDA (1): similarity dengan satu warp per baris matriks}
+\begin{columns}[T,onlytextwidth]
+\column{.57\textwidth}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (1,4){Matriks embedding $N\times 384$, FP16, di VRAM};
+\foreach \r/\sh in {0/34,1/16,2/34,3/16,4/34,5/16,6/34,7/16}{
+  \fill[cRef!\sh] (13,{-\r*3.3}) rectangle ++(48,-2.8);
+  \node[ket,anchor=east] at (12.6,{-\r*3.3-1.4}){warp \r};}
+\draw[decorate,decoration={brace,amplitude=1.2mm},muted](62.2,0)--(62.2,-25.9);
+\node[ket,anchor=west,text=ink] at (64.6,-13){1 blok\\= 8 warp\\= 8 baris};
+\draw[navy,line width=.7pt](13,-23.1)rectangle(61,-25.9);
+\draw[navy!55](13,-25.9)--(1,-32) (61,-25.9)--(79,-32);
+\foreach \k/\t in {0/{lane 0\\el. 0, 1},1/{lane 1\\el. 2, 3},2/{lane 2\\el. 4, 5},3/{$\cdots$},4/{lane 31\\el. 62, 63},5/{lane 0\\el. 64, 65},6/{lane 1\\el. 66, 67},7/{$\cdots$}}{
+  \pgfmathsetmacro{\sh}{\k<5?30:14}
+  \fill[cRef!\sh](1+\k*9.8,-32)rectangle++(9.4,-6);
+  \node[font=\fontsize{5.4}{6.2}\selectfont,align=center,inner sep=0] at (5.7+\k*9.8,-35){\t};}
+\draw[decorate,decoration={brace,mirror,amplitude=1mm},muted](1,-38.8)--(49.6,-38.8);
+\node[ket,anchor=north west,text=ink] at (1,-40.2){putaran 1: 32 lane $\times$ 4 B = 128 B berurutan};
+\node[ket,anchor=north west] at (1,-43.8){192 pasang elemen / 32 lane = 6 putaran per baris};
+\end{tikzpicture}
+\column{.41\textwidth}
+\begin{lstlisting}
+for (c = lane; c < d/2; c += 32) {
+  v = load(mat, row, c);  // 2 elemen FP16
+  for (j = 0; j < m; j++) // semua kueri
+    acc[j] = fma(v.x, q[j][c].x,
+             fma(v.y, q[j][c].y, acc[j]));
+}
+// reduksi 32 lane: 16, 8, 4, 2, 1
+a += __shfl_down_sync(~0u, a, off);
+\end{lstlisting}
+\vspace{.5mm}\scriptsize
+\begin{itemize}\setlength{\itemsep}{.5mm}
+\item \textbf{Satu baris = satu warp.} Antarbaris tidak ada sinkronisasi.
+\item \textbf{Kueri di shared memory} blok, jadi tidak dibaca ulang dari VRAM.
+\item \textbf{Reduksi lewat shuffle} antarlane, tanpa menulis ke memori global.
+\item Grid 320 blok (16 per SM) $\times$ 8 warp: tiap warp melompat 2.560 baris ke baris berikutnya.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 07
+\begin{frame}{CUDA (2): matriks dibaca sekali untuk banyak kueri}
+\begin{columns}[T,onlytextwidth]
+\column{.46\textwidth}
+\g{batch}
+\sumber{Micro-benchmark $10^6\times 384$, FP16, k = 50. Sumber: results/kernels/.}
+\column{.51\textwidth}
+\textbf{Yang mahal adalah membaca matriks, bukan mengalikan.}\par\vspace{.6mm}
+{\footnotesize Kernel FP32 mencapai \bwFp{} GB/s pada $10^5$ vektor, setara batas salin memori GPU (\bwCopy{} GB/s). Jadi kuncinya \textbf{membaca lebih sedikit per kueri}.}
+\vspace{1.6mm}
+\begin{itemize}\setlength{\itemsep}{1mm}\footnotesize
+\item \textbf{Batch sampai 16 kueri.} Tiap elemen yang sudah terbaca dipakai semua kueri. Waktu per kueri turun dari \kOne{} ke \kSix{} ms (\textbf{\kX×}).
+\item \textbf{FP16.} Matriks $10^6$ vektor menyusut dari \memFpD{} ke \memFp{} MiB. Kecepatannya hanya naik \kFpX× (\bwHalf{} GB/s) karena tiap lane baru membaca 4 byte per instruksi. Ini peluang berikutnya.
+\item \textbf{Akumulasi tetap FP32}, supaya jumlah 384 suku tidak kehilangan presisi.
+\end{itemize}
+\inti{\kNpX× lebih cepat dari NumPy 1 thread untuk satu kueri, \kNpXb× per kueri dalam batch 16.}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 08
+\begin{frame}{CUDA (3): top-k dengan radix-select, tanpa mengurutkan sejuta skor}
+\scriptsize
+Mengurutkan $N$ skor itu mubazir: yang dibutuhkan hanya \textbf{nilai ke-$k$}. Skor float dipetakan ke kunci 32-bit yang urutannya sama, lalu nilai ke-$k$ dicari \textbf{4 putaran $\times$ 8 bit} memakai histogram 256 bin. Contoh kecil dengan 2 digit desimal, $k=4$:
+\vspace{1.5mm}
+
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (0,4){Skor};
+\foreach \v [count=\i from 0] in {93,45,87,91,12,88,90,78}{\node[kotak,minimum width=6.6mm,inner sep=.8mm] at (\i*7.4+3.3,-1.2){\v};}
+% putaran 1
+\begin{scope}[yshift=-8.5mm]
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (0,0){Putaran 1: digit pertama};
+\foreach \d/\n/\p [count=\i from 0] in {9/3/35,8/2/100,7/1/35,4/1/35,1/1/35}{
+  \fill[cBase!\p](\i*11+3,-11)rectangle++(6,\n*1.8);
+  \node[ket,anchor=north] at (\i*11+6,-11){\d}; \node[lbl,anchor=south] at (\i*11+6,{-11+\n*1.8}){\n};}
+\draw[panah,cOpt!85!black](1,-15.4)--(21,-15.4);
+\node[ket,anchor=west,text=ink,text width=56mm] at (0,-19){pindai dari digit terbesar: 3, lalu 3+2=5 $\ge$ 4\\$\Rightarrow$ digit = \textbf{8}, masih butuh $4-3=$ \textbf{1}};
+\end{scope}
+% putaran 2
+\begin{scope}[xshift=72mm,yshift=-8.5mm]
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (0,0){Putaran 2: digit kedua, hanya yang berawalan 8};
+\foreach \d/\n/\p [count=\i from 0] in {8/1/100,7/1/35}{
+  \fill[cBase!\p](\i*11+3,-7.5)rectangle++(6,\n*1.8);
+  \node[ket,anchor=north] at (\i*11+6,-7.5){\d}; \node[lbl,anchor=south] at (\i*11+6,{-7.5+\n*1.8}){\n};}
+\node[ket,anchor=west,text=ink,text width=62mm] at (0,-13.4){1 $\ge$ 1 $\Rightarrow$ digit = \textbf{8}. Nilai ke-4 = \textbf{88}.};
+\end{scope}
+\begin{scope}[xshift=72mm,yshift=-27mm]
+\node[kuat,anchor=west,inner sep=1.5mm,font=\scriptsize] at (0,0){Gather: semua $>$ 88, ditambah satu yang $=$ 88};
+\node[lbl,anchor=west] at (0,-5.2){hasil: \textbf{93, 91, 90, 88}};
+\end{scope}
+\end{tikzpicture}
+\vspace{1mm}
+
+\begin{columns}[T,onlytextwidth]
+\column{.5\textwidth}\begin{itemize}\setlength{\itemsep}{.3mm}
+\item Histogram dihitung di shared memory tiap blok, baru digabung dengan \texttt{atomicAdd}.
+\item Kerjanya $O(N)$ dan jumlah putaran tetap, berapa pun $k$.
+\end{itemize}
+\column{.48\textwidth}\begin{itemize}\setlength{\itemsep}{.3mm}
+\item Seluruh pemilihan \kSel{} ms untuk $10^6$ skor (similarity \kScore{} ms).
+\item CPU hanya mengurutkan $k$ hasil akhir.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 09
+\begin{frame}[fragile]{OpenMP: BM25 dibagi per segmen dokumen, tanpa atomik}
+\begin{columns}[T,onlytextwidth]
+\column{.56\textwidth}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (0,5){Posting list tiap kata kueri (nomor dokumen terurut)};
+\foreach \s/\c in {0/cpuT,1/white,2/cpuT,3/white}{\fill[\c](14+\s*16,1.5)rectangle++(16,-36);}
+\foreach \t [count=\r from 0] in {cuti,akademik,syarat}{\node[ket,anchor=east] at (13,{-2.5-\r*6}){\t};\draw[garis](14,{-2.5-\r*6})--(78,{-2.5-\r*6});}
+\foreach \x in {17,23,33,41,44,52,60,66,73}{\fill[cBase](\x,-2.5)circle(.7);}
+\foreach \x in {15,19,26,31,36,39,47,50,55,58,63,69,71,76}{\fill[cBase](\x,-8.5)circle(.7);}
+\foreach \x in {21,28,45,57,64,75}{\fill[cBase](\x,-14.5)circle(.7);}
+\foreach \s in {1,2,3}\draw[navy,densely dashed](14+\s*16,1.5)--(14+\s*16,-34.5);
+\foreach \s in {0,...,3}\node[lbl,font=\fontsize{6}{7}\selectfont] at (22+\s*16,-18.6){segmen \s};
+\node[ket,anchor=east] at (13,-23.5){acc[ ]};
+\foreach \s/\o in {0/30,1/55,2/30,3/55}{\fill[cOpt!\o](14+\s*16,-21.5)rectangle++(15.6,-4);}
+\node[ket,anchor=east,align=right] at (13,-30.5){top-$k$\\lokal};
+\foreach \s in {0,...,3}{\node[cpu,minimum width=12mm,inner sep=.6mm] (l\s) at (22+\s*16,-30.5){$k$ terbaik};\draw[panah](22+\s*16,-25.7)--(l\s);}
+\node[kuat] (m) at (46,-40){gabung top-$k$ lokal};
+\foreach \s in {0,...,3}\draw[panah](l\s.south)--(m);
+\end{tikzpicture}
+\column{.43\textwidth}
+\begin{lstlisting}
+#pragma omp parallel for schedule(dynamic,1)
+for (s = 0; s < 4*threads; s++) {
+  lo = N*s/nseg;  hi = N*(s+1)/nseg;
+  for (term t : kueri) {
+    a = lower_bound(posting[t], lo);
+    z = lower_bound(a,          hi);
+    for (p = a; p < z; p++)
+      acc[p->doc] += p->bobot;
+  }
+  nth_element(...);   // top-k lokal
+}
+\end{lstlisting}
+\vspace{.6mm}\scriptsize
+\begin{itemize}\setlength{\itemsep}{.5mm}
+\item \textbf{Segmen saling lepas}: tiap thread menulis rentang \texttt{acc} sendiri, jadi tidak perlu atomik atau lock.
+\item \textbf{Batas segmen dicari biner} karena posting list sudah terurut.
+\item \textbf{4 segmen per thread, dijadwalkan dinamis}: core cepat mengambil lebih banyak.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 10
+\begin{frame}{OpenMP: hasil scaling, dan kenapa tidak linear}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}\g{omp}
+\sumber{\omPost{} juta posting, $10^6$ dokumen. Sumber: results/kernels/.}
+\column{.5\textwidth}\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Thread & 2 & 4 & \textbf{8} & 16\\\midrule
+Speedup & \omDua× & \omEmpat× & \textbf{\omDelapan×} & \omEnam×\\
+Efisiensi & \omEDua\% & \omEEmpat\% & \textbf{\omEDelapan\%} & \omEEnam\%\\\bottomrule
+\end{tabular}
+\vspace{2mm}
+
+\textbf{Kenapa melandai}
+\begin{itemize}\setlength{\itemsep}{.6mm}
+\item \textbf{Memory-bound}: semua thread berebut bandwidth RAM yang sama.
+\item \textbf{CPU hibrida}: 6 P-core + 4 E-core, dan 16 thread berarti hyper-threading.
+\item \textbf{Penggabungan top-$k$ serial} (bagian yang tidak bisa diparalelkan).
+\end{itemize}
+\vspace{1mm}
+\textbf{Jujur soal angkanya.} Total \lXBm× terhadap baseline bukan murni OpenMP: pindah dari SciPy ke C++ satu thread saja sudah \omOneX× (\omSci{} $\to$ \omOne{} ms).
+\end{columns}
+\end{frame}
+
+% ======================================================================= 11
+\begin{frame}{FP16: satu salinan bobot FP32, perkalian di tensor core}
+\begin{columns}[T,onlytextwidth]
+\column{.47\textwidth}\g{rerank}
+\sumber{Ablation di dalam proses, langkah ``+ FP16''. Sumber: results/ablation/.}
+\column{.5\textwidth}\footnotesize
+\begin{tikzpicture}[node distance=2.6mm]
+\node[kotak,text width=20mm](w){Bobot FP32\\(satu salinan)};
+\node[gpu,right=4mm of w,text width=16mm](c){cast FP16\\saat dipakai};
+\node[gpu,right=4mm of c,text width=18mm](g){GEMM + attention\\tensor core};
+\draw[panah](w)--(c);\draw[panah](c)--(g);
+\end{tikzpicture}
+\vspace{1.4mm}
+\begin{itemize}\setlength{\itemsep}{.8mm}
+\item \textbf{Autocast, bukan mengubah model.} Menyimpan salinan FP16 terpisah akan memakan VRAM yang dibutuhkan LLM.
+\item \textbf{Operasi sensitif tetap FP32}: layer norm, pooling, dan skor akhir.
+\item \textbf{Pasangan diurutkan menurut panjang} sebelum dibatch, supaya padding (kerja sia-sia) minimal.
+\item Rerank \rrUb{} $\to$ \rrUo{} ms di KB resmi, \rrLb{} $\to$ \rrLo{} ms di $10^6$ chunk (\textbf{\rrUx×}).
+\end{itemize}
+\inti{Ini optimasi paling berpengaruh di KB resmi, karena \uRrPct\% waktunya memang di rerank.}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 12
+\begin{frame}{Dynamic batching: antrean yang menumpuk menjadi batch}
+\centering
+\begin{tikzpicture}[x=.86mm,y=1mm]
+\draw[panah](0,30)--(143,30) node[ket,anchor=south east]{waktu};
+\foreach \x/\n in {4/1,10/2,14/3,20/4,33/5,38/6,42/7,46/8,50/9}{\draw[cOpt,line width=.8pt](\x,28.5)--(\x,32.5);\node[lbl,anchor=south,font=\fontsize{6}{7}\selectfont] at (\x,32.5){r\n};}
+\node[lbl,anchor=east,font=\scriptsize\bfseries] at (-1,30.5){Tiba};
+\node[lbl,anchor=east,font=\scriptsize\bfseries,align=right] at (-1,20){Baseline};
+\foreach \n [count=\i from 0] in {1,...,8}{\draw[fill=cpuT,draw=cBase!60](4+\i*16.6,17)rectangle++(16.2,6);\node[lbl] at (12.1+\i*16.6,20){r\n};}
+\node[ket,anchor=west] at (137.5,20){\ldots};
+\node[ket,anchor=north west] at (4,16.4){satu slot, satu per satu: r8 baru mulai setelah tujuh permintaan lain selesai};
+\node[lbl,anchor=east,font=\scriptsize\bfseries] at (-1,5){Optimized};
+\draw[fill=gpuT,draw=cRef!70](4,2)rectangle++(17.5,6);\node[lbl] at (12.7,5){r1};
+\draw[fill=gpuT,draw=cRef!70](21.9,2)rectangle++(31,6);\node[lbl] at (37.4,5){r2 r3 r4};
+\draw[fill=gpuT,draw=cRef!70](53.3,2)rectangle++(43,6);\node[lbl] at (74.8,5){r5 r6 r7 r8 r9};
+\node[ket,anchor=west] at (98,5){semua sudah selesai};
+\node[ket,anchor=north west] at (4,1.4){begitu eksekutor bebas, SEMUA yang menunggu (maks 16) diproses sekaligus};
+\end{tikzpicture}
+\vspace{1.5mm}
+\begin{columns}[T,onlytextwidth]\footnotesize
+\column{.48\textwidth}
+\begin{itemize}\setlength{\itemsep}{.6mm}
+\item \textbf{Jendela tunggu 0 ms.} Permintaan tunggal tidak ditahan, jadi beban rendah tidak dirugikan.
+\item \textbf{Batch tumbuh sendiri} dari permintaan yang datang selama batch sebelumnya berjalan.
+\end{itemize}
+\column{.5\textwidth}
+\begin{itemize}\setlength{\itemsep}{.6mm}
+\item Satu batch = satu embedding, satu kernel vektor, satu rerank gabungan.
+\item Throughput jenuh naik \textbf{\batQ\%} (\abQD{} $\to$ \abQE{} QPS) di $10^6$ chunk, sementara latensi satu permintaan sedikit naik (\abTD{} $\to$ \abTE{} ms).
+\end{itemize}
+\end{columns}
+\sumber{Garis waktu di atas ilustrasi mekanisme, bukan hasil ukur.}
+\end{frame}
+
+% ======================================================================= 13
+\begin{frame}{Overlap CPU--GPU: BM25 dan pencarian vektor berjalan bersamaan}
+\centering\g{overlap}
+\sumber{Skala waktu nyata: rata-rata per tahap, $10^6$ chunk, 1 pengguna, lewat HTTP. Segmen tanpa label adalah pengambilan chunk.}
+\vspace{1mm}
+\begin{columns}[T,onlytextwidth]\footnotesize
+\column{.48\textwidth}
+\begin{itemize}\setlength{\itemsep}{.8mm}
+\item Keduanya \textbf{tidak saling bergantung}: BM25 butuh teks kueri, vektor butuh embedding.
+\item BM25 dikirim ke thread CPU, kernel CUDA diluncurkan, lalu keduanya ditunggu. Biayanya \textbf{max}, bukan jumlah.
+\end{itemize}
+\column{.48\textwidth}
+\begin{itemize}\setlength{\itemsep}{.8mm}
+\item Binding C++ \textbf{melepas GIL}, sehingga thread Python lain benar-benar jalan.
+\item Yang tersisa adalah rerank: \lORr{} ms dari total. Itulah bottleneck berikutnya.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 14
+\begin{frame}{LLM: continuous batching empat jawaban sekaligus}
+\begin{columns}[T,onlytextwidth]
+\column{.52\textwidth}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (0,4){Serial: satu jawaban per waktu};
+\foreach \n/\x/\w in {A/0/18,B/18.4/18,C/36.8/18,D/55.2/18}{\draw[fill=gpuT,draw=cRef!70](\x,-5)rectangle++(\w,5);\node[lbl] at (\x+\w/2,-2.5){\n};}
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (0,-11){Continuous batching: 4 slot, satu token per slot tiap langkah};
+\foreach \s/\n/\w/\m/\v in {0/A/29/E/36,1/B/36/F/30,2/C/24/G/40,3/D/33/H/34}{
+  \draw[fill=gpuT,draw=cRef!70](9,-14-\s*5.2)rectangle++(\w,-4.4);\node[lbl] at (9+\w/2,-16.2-\s*5.2){\n};
+  \draw[fill=cpuT,draw=cBase!60](9+\w+.5,-14-\s*5.2)rectangle++(\v-.5,-4.4);\node[lbl] at (9+\w+\v/2,-16.2-\s*5.2){\m};
+  \node[ket,anchor=east] at (8.6,-16.2-\s*5.2){slot \s};}
+\node[ket,anchor=north west,text width=72mm] at (0,-35.6){Slot yang selesai langsung diisi permintaan berikutnya, tanpa menunggu slot lain. Ilustrasi mekanisme, bukan skala ukur.};
+\end{tikzpicture}
+\column{.46\textwidth}\footnotesize
+\textbf{Kenapa bukan Ollama langsung}
+\begin{itemize}\setlength{\itemsep}{.6mm}
+\item Ollama \textbf{menolak permintaan paralel} untuk arsitektur model ini dan menyisihkan $\pm$1,3 GB untuk vision projector yang tidak dipakai.
+\item Solusinya menjalankan \texttt{llama-server} bawaan Ollama dengan \textbf{berkas GGUF yang sama}: 4 slot, flash attention, KV cache 8-bit, tanpa projector.
+\end{itemize}
+\vspace{.8mm}
+\textbf{Kenapa lebih cepat}
+\begin{itemize}\setlength{\itemsep}{.6mm}
+\item Tiap langkah decode membaca seluruh bobot. Dengan 4 slot, \textbf{satu kali baca menghasilkan 4 token}.
+\item \tSer{} $\to$ \tOpt{} token/s di runtime yang sama (\textbf{\tXser×}), 50 pengguna.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 15
+\begin{frame}{Build indeks: beban dibagi rata, lalu dibatch}
+\begin{columns}[T,onlytextwidth]
+\column{.5\textwidth}
+\begin{tikzpicture}[x=.92mm,y=1mm]
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (0,4){Satu tugas = satu berkas};
+\foreach \r/\w in {0/62,1/13,2/10,3/8}{\draw[fill=cpuT,draw=cBase!60](11,-\r*4.4)rectangle++(\w,-3.6);\node[ket,anchor=east] at (10.6,-\r*4.4-1.8){proses \r};}
+\node[lbl] at (42,-1.8){buku 563 halaman};
+\draw[cOpt!85!black,densely dashed,line width=.6pt](73,1)--(73,-17.5);\node[ket,anchor=east,text=ink] at (72,-14){proses lain menganggur, menunggu};
+\begin{scope}[yshift=-25mm]
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (0,3.4){Dipecah per 32 halaman, terbesar dulu (LPT)};
+\foreach \r/\p in {0/{6,6,6,5},1/{6,6,6,6},2/{6,6,6,5},3/{6,6,6,6}}{\pgfmathsetmacro{\x}{11}\node[ket,anchor=east] at (10.6,-\r*4.4-1.8){proses \r};
+  \foreach \w [count=\i from 0] in \p {\draw[fill=cpuT,draw=cBase!60](11+\i*6.3,-\r*4.4)rectangle++(\w,-3.6);}}
+\draw[cOpt!85!black,densely dashed,line width=.6pt](36.3,1)--(36.3,-17.5);\node[ket,anchor=west,text=ink] at (37,-9){selesai};
+\end{scope}
+\end{tikzpicture}
+\sumber{Ilustrasi dengan 4 proses; implementasi memakai 8.}
+\column{.48\textwidth}\centering
+\g{build}
+\raggedright\scriptsize\vspace{.4mm}
+\begin{itemize}\setlength{\itemsep}{.4mm}
+\item \textbf{Pool proses}, bukan thread: parser PDF Python tertahan GIL.
+\item \textbf{Embedding batch 64 FP16}, teks diurutkan menurut panjang.
+\item \textbf{Pipeline}: thread produsen menokenisasi batch berikutnya (pinned memory) selagi GPU menghitung.
+\item Total \bdaX× (14 dokumen) dan \bdbX× (1.000 PDF).
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\bagian{3}{Hasil}{Sebelum dan sesudah, pada mesin dan protokol yang sama}
+
+% ======================================================================= 16
+\begin{frame}{Ablation: sumbangan tiap optimasi, satu per satu}
+\begin{columns}[T,onlytextwidth]
+\column{.49\textwidth}\g{abl_lat}
+\column{.49\textwidth}\g{abl_qps}
+\end{columns}
+\vspace{1.2mm}\footnotesize
+\begin{itemize}\setlength{\itemsep}{.6mm}
+\item \textbf{CUDA dan OpenMP} memangkas pencarian (vektor \sVek×, BM25 \sBm×), tetapi total baru \amGot×.
+\item \textbf{FP16} memberi lompatan terbesar karena menyentuh rerank, bagian yang belum tersentuh.
+\item \textbf{Batching} tidak mempercepat satu permintaan, tetapi menaikkan kapasitas \batQ\%.
+\end{itemize}
+\sumber{$10^6$ chunk, kumulatif dari kiri ke kanan, di dalam proses tanpa HTTP. Sumber: results/ablation/.}
+\end{frame}
+
+% ======================================================================= 17
+\begin{frame}{Hukum Amdahl: kenapa mempercepat pencarian saja tidak cukup}
+\begin{columns}[T,onlytextwidth]
+\column{.5\textwidth}
+\begin{tikzpicture}[x=1mm,y=1mm]
+\node[lbl,font=\scriptsize\bfseries,anchor=west] at (0,4){Waktu satu permintaan, $10^6$ chunk (baseline)};
+\fill[cBase](0,-7)rectangle++(.65*\amV,7);\fill[cOpt](.65*\amV+.6,-7)rectangle++(.65*\amB-.6,7);\fill[cRef](.65*\amV+.65*\amB+.6,-7)rectangle++(.65*\amR-.6,7);\fill[cLain](.65*\amV+.65*\amB+.65*\amR+.6,-7)rectangle(65,0);
+\node[font=\scriptsize\bfseries,white] at (.325*\amV,-3.5){vektor \amV\%};\node[font=\fontsize{6}{7}\selectfont\bfseries,ink,align=center] at (.65*\amV+.325*\amB,-3.5){BM25\\\amB\%};
+\node[font=\scriptsize\bfseries,ink] at (.65*\amV+.65*\amB+.325*\amR,-3.5){rerank \amR\%};
+\draw[decorate,decoration={brace,mirror,amplitude=1.2mm},muted](0,-8)--(.65*\amV+.65*\amB,-8) node[midway,below=1.4mm,ket]{bisa dipercepat CUDA + OpenMP: $p=$ \amVB\%};
+\end{tikzpicture}
+\vspace{2mm}
+\[ S=\frac{1}{(1-p)+\dfrac{p}{s}}\qquad S_{\max}=\frac{1}{1-p}=\text{\amMax×} \]
+\footnotesize Walau pencarian dibuat \textbf{tak hingga} cepat, total tidak akan melebihi \amMax×.
+\column{.46\textwidth}
+\renewcommand{\arraystretch}{1.5}\footnotesize
+\begin{tabular}{@{}L{50mm}r@{}}\toprule
+Batas teori tanpa menyentuh rerank & \amMax×\\
+Tercapai dengan CUDA + OpenMP & \textbf{\amGot×}\\
+Setelah rerank FP16 & \textbf{\amFp×}\\\bottomrule
+\end{tabular}
+\vspace{2.5mm}
+
+\textbf{Pelajarannya.} Kernel CUDA kita sudah \sVek× lebih cepat, tetapi keputusan terpenting justru mengoptimalkan rerank.
+\vspace{1mm}
+
+Setelah FP16, rerank masih \amRafter\% waktu. Di profil satu batch 16 kueri, rerank \profRr\% waktu, sedangkan kernel similarity kita hanya \profSim\% waktu GPU.
+\end{columns}
+\end{frame}
+
+% ======================================================================= 18
+\begin{frame}{Di bawah beban: baseline mulai antre, optimized masih menampung}
+\begin{columns}[T,onlytextwidth]
+\column{.5\textwidth}\g{beban_qps}
+\column{.5\textwidth}\g{beban_p}
+\end{columns}
+\vspace{2.2mm}
+\begin{columns}[T,onlytextwidth]
+\column{.31\textwidth}\besar{\qLx×}{throughput di 100 pengguna (\qLb{} $\to$ \qLo{} kueri/s)}
+\column{.31\textwidth}\besar{\pLxMin--\pLxMax×}{p95 lebih cepat, tergantung jumlah pengguna}
+\column{.33\textwidth}\besar{\mLx×}{latensi 1 pengguna (p50 \mLb{} $\to$ \mLo{} ms)}
+\end{columns}
+\sumber{Korpus sintetis $10^6$ chunk, retrieval saja, rata-rata 3 ulangan. p95 di 50 pengguna: \pLb{} $\to$ \pLo{} s (\pLx×), tetapi satu run baseline menyimpang (\pRunMax{} s; dua lainnya \pRunMed{} dan \pRunMin{} s). Dengan run median: \pLxMed×.}
+\end{frame}
+
+% ======================================================================= 19
+\begin{frame}{End-to-end dengan LLM: kapasitas naik, tetapi antrean belum hilang}
+\begin{columns}[T,onlytextwidth]
+\column{.53\textwidth}\g{token}
+\sumber{KB resmi. Garis Ollama diukur 20 November, bukan di sesi yang sama.}
+\column{.45\textwidth}\footnotesize
+\textbf{Yang membaik}
+\begin{itemize}\setlength{\itemsep}{.5mm}
+\item \textbf{\tXser×} token/s di runtime yang sama (\tSer{} $\to$ \tOpt{}, 50 pengguna); \tXoll× dibanding Ollama bawaan.
+\item TTFT p50 di 100 pengguna: \ttSerH{} $\to$ \ttOptH{} s terhadap serial.
+\end{itemize}
+\vspace{.8mm}
+\textbf{Yang tidak membaik}
+\begin{itemize}\setlength{\itemsep}{.5mm}
+\item TTFT 1 pengguna: \ttOll{} s (Ollama) vs \ttOpt{} s.
+\item Di 10 pengguna ke atas, satu jawaban masih \eOptLo--\eOptHi{} s (p50).
+\end{itemize}
+\vspace{.8mm}
+\textbf{Sebabnya:} VRAM 8 GB hanya cukup untuk satu model dan 4 slot. Ini batas perangkat keras, bukan batas pipeline.
+\end{columns}
+\end{frame}
+
+% ======================================================================= 20
+\begin{frame}{Ringkasan sebelum dan sesudah, beserta pembandingnya}
+\centering\fontsize{7.8}{9.8}\selectfont\renewcommand{\arraystretch}{1.16}
+\begin{tabular}{@{}L{50mm}rr>{\bfseries\color{navy}}r@{\hspace{5mm}}L{42mm}@{}}\toprule
+\hd{Ukuran} & \hd{Baseline} & \hd{Optimized} & \hd{Rasio} & \hd{Catatan}\\\midrule
+Throughput, $10^6$ chunk, 100 pengguna & \qLb{} QPS & \qLo{} QPS & \qLx× & stabil di tiga run\\
+p95, $10^6$ chunk, 50 pengguna & \pLb{} s & \pLo{} s & \pLx× & run median \pLxMed×\\
+Pencarian vektor, $10^6$ chunk & \lBVek{} ms & \lOVek{} ms & \lXVek× & GPU vs NumPy 1 thread\\
+BM25, $10^6$ chunk & \lBBm{} ms & \lOBm{} ms & \lXBm× & C++ OpenMP vs SciPy\\
+Rerank, $10^6$ chunk & \lBRr{} ms & \lORr{} ms & \lXRr× & FP16 vs FP32\\
+Throughput, KB resmi, 50 pengguna & \qUb{} QPS & \qUo{} QPS & \qUx× & rerank sudah compute-bound\\
+Latensi 1 pengguna, KB resmi (p50) & \mUb{} ms & \mUo{} ms & \mUx× & hampir seluruhnya FP16\\
+Token/s dengan LLM, 50 pengguna & \tSer & \tOpt & \tXser× & runtime sama\\
+Build indeks, 14 dokumen & \bdaB{} s & \bdaO{} s & \bdaX× & \\
+Build indeks, 1.000 PDF & \bdbB{} s & \bdbO{} s & \bdbX× & \\\bottomrule
+\end{tabular}
+\sumber{Uji beban \tglUkur, rata-rata 3 ulangan. Sumber: results/comparison.md.}
+\end{frame}
+
+% ======================================================================= 21
+\begin{frame}{Lebih cepat, dengan hasil pencarian yang sama}
+\begin{columns}[T,onlytextwidth]
+\column{.53\textwidth}\footnotesize
+\textbf{Recall@k dan MRR identik di kedua mode}\par\vspace{1mm}
+\renewcommand{\arraystretch}{1.2}\scriptsize
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+ & \multicolumn{2}{c}{Recall@1} & \multicolumn{2}{c}{Recall@5} & \multicolumn{2}{c}{MRR}\\\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+ & base & opt & base & opt & base & opt\\\midrule
+Vektor & \rcVekB & \rcVekO & \rfVekB & \rfVekO & \rmVekB & \rmVekO\\
+BM25 & \rcBmB & \rcBmO & \rfBmB & \rfBmO & \rmBmB & \rmBmO\\
+Hybrid & \rcHybB & \rcHybO & \rfHybB & \rfHybO & \rmHybB & \rmHybO\\
+Setelah rerank & \rcRrB & \rcRrO & \rfRrB & \rfRrO & \rmRrB & \rmRrO\\\bottomrule
+\end{tabular}
+\sumber{\rcN{} pertanyaan, koleksi \rcCol{} (\rcChunk{} chunk, embedding asli), diukur \rcTgl. Sumber: results/recall/.}
+\column{.44\textwidth}\footnotesize
+\textbf{Dijaga oleh 16 tes otomatis}
+\begin{itemize}\setlength{\itemsep}{.7mm}
+\item Kernel CUDA setara brute-force NumPy.
+\item BM25 OpenMP setara SciPy.
+\item Retrieval optimized memilih top-5 yang sama dengan baseline di KB resmi.
+\item Ingest paralel = ingest sekuensial.
+\item Kegagalan alokasi VRAM tidak merusak pencarian lain dan tidak membocorkan memori.
+\end{itemize}
+\vspace{1mm}
+\begin{tikzpicture}\node[fill=noteT,inner sep=1.8mm,text width=58mm,font=\scriptsize,align=left,text=ink]{\textbf{Batas klaim.} Yang terbukti sama adalah dokumen yang ditemukan. Isi jawaban LLM belum dievaluasi.};\end{tikzpicture}
+\end{columns}
+\end{frame}
+
+\bagian{4}{Demo dan penutup}{Aplikasinya berjalan, bukan hanya tabel}
+
+% ======================================================================= 22
+\begin{frame}{Demo langsung: satu perintah, \texttt{bash demo.sh}}
+\begin{columns}[T,onlytextwidth]
+\column{.55\textwidth}
+\includegraphics[width=\linewidth]{gambar/ui_bandingkan.jpg}
+\sumber{Tangkapan layar 25 November. Angka di layar berasal dari satu pertanyaan, jadi akan berbeda saat demo.}
+\column{.43\textwidth}\footnotesize
+\begin{enumerate}\setlength{\itemsep}{1.1mm}
+\item \textbf{01 Chat.} Ajukan pertanyaan, tunjukkan sitasi [n] dan sumbernya.
+\item \textbf{Bandingkan mode.} Pertanyaan yang sama, 5 kali per mode, speedup per tahap langsung tampil.
+\item \textbf{Tanya di luar dokumen.} Tunjukkan bahwa LLM tidak dipanggil dan sistem menolak.
+\item \textbf{03 Monitor \& Uji Beban.} Jalankan pengguna virtual sambil tetap chat, lihat antrean kedua mode.
+\item \textbf{04 Hasil Speedup.} Seluruh hasil ukur beserta grafiknya.
+\end{enumerate}
+\vspace{1mm}
+\begin{tikzpicture}\node[fill=noteT,inner sep=1.6mm,text width=58mm,font=\scriptsize,align=left,text=ink]{Bandingkan di koleksi \texttt{ugm}. Indeks \texttt{dummy\_l} (\memFp{} MiB) tidak muat di VRAM selama LLM menyala.};\end{tikzpicture}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 23
+\begin{frame}{Keterbatasan dan pelajaran}
+\begin{columns}[T,onlytextwidth]
+\column{.48\textwidth}\footnotesize
+\textbf{Keterbatasan}
+\begin{itemize}\setlength{\itemsep}{1mm}
+\item Vektor korpus $10^6$ acak dan kosakata BM25-nya hanya \vocL{} kata: hanya sah untuk latensi.
+\item Pembanding Ollama diukur di sesi lain (20 November), jadi rasio \tXser× dengan runtime yang sama lebih kuat.
+\item Isi jawaban LLM belum dievaluasi.
+\item Satu mesin, satu GPU; hasil di perangkat lain bisa berbeda.
+\end{itemize}
+\column{.48\textwidth}\footnotesize
+\textbf{Pelajaran}
+\begin{itemize}\setlength{\itemsep}{1mm}
+\item \textbf{Profil dulu.} Di KB resmi, kernel CUDA tercepat pun tidak akan terasa; yang penting rerank.
+\item \textbf{Ukuran berubah antar-sesi.} Tahap CPU baseline pada uji beban 23 November jauh lebih lambat (vektor \oldVek{} vs \lBVek{} ms). Kami mengulang dalam kondisi normal, dan sebagian besar rasio memang mengecil (throughput \oldQx× $\to$ \qLx×).
+\item \textbf{Sebutkan pembandingnya.} ``\lXBm×'' tanpa ``vs SciPy'' menyesatkan.
+\item \textbf{GPU kehabisan memori itu normal}, jadi jalur gagalnya harus diuji.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+% ======================================================================= 24
+\begin{frame}{Kesimpulan}
+\begin{columns}[T,onlytextwidth]
+\column{.31\textwidth}\centering\besar{\qLx×}{throughput retrieval\\$10^6$ chunk, 100 pengguna}
+\column{.31\textwidth}\centering\besar{\tXser×}{token jawaban per detik\\runtime yang sama, 50 pengguna}
+\column{.31\textwidth}\centering\besar{\bdaX--\bdbX×}{build indeks\\14 dokumen dan 1.000 PDF}
+\end{columns}
+\vspace{5mm}\small
+\begin{enumerate}\setlength{\itemsep}{1.8mm}
+\item \textbf{Terapan nyata.} Asisten informasi akademik yang hanya menjawab dari dokumen resmi, berjalan penuh di satu laptop.
+\item \textbf{Optimasi berangkat dari bottleneck terukur.} CUDA untuk vektor, OpenMP untuk BM25, FP16 untuk rerank, batching untuk antrean, dan continuous batching untuk LLM.
+\item \textbf{Hasil diukur apa adanya.} Tiap rasio disebut pembandingnya, hasil pencarian terbukti sama, dan batasnya dijelaskan.
+\item \textbf{Bottleneck berikutnya} adalah rerank untuk retrieval, dan VRAM untuk LLM.
+\end{enumerate}
+\end{frame}
+
+{\setbeamertemplate{background}{}\setbeamertemplate{footline}{}
+\begin{frame}[plain]\sampul{%
+  \node[navy,anchor=north east,font=\fontsize{30}{32}\selectfont\bfseries] at ([xshift=-9mm,yshift=-20mm]current page.north east){Terima Kasih};
+  \node[navy,anchor=north east,align=right,font=\small] at ([xshift=-9mm,yshift=-35mm]current page.north east){\kelompok\\[1mm]\anggota};}
+\end{frame}}
+
+% ======================================================================= cadangan
+\begin{frame}{Cadangan: parameter pipeline}
+\begin{columns}[T,onlytextwidth]
+\column{.5\textwidth}\scriptsize\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}p{30mm}p{38mm}@{}}\toprule
+Chunk & 180 kata, tumpang-tindih 40\\
+Embedding & multilingual-e5-small, 384 dim\\
+Vektor / BM25 & top-50 / top-50\\
+Fusi & RRF, $k=60$, 20 kandidat\\
+Reranker & mMiniLMv2-L12-H384\\
+Ambang relevansi & 0,10\\
+Konteks ke LLM & 5 chunk teratas\\
+LLM & qwen3.5:9b Q4\_K\_M, suhu 0,1\\\bottomrule
+\end{tabular}
+\column{.48\textwidth}\scriptsize\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}p{26mm}p{42mm}@{}}\toprule
+GPU & RTX 5050 Laptop 8 GB, 20 SM\\
+CPU & Core i5-13450HX, 6P + 4E, 16 thread\\
+Kompiler & nvcc 12.0, g++-12, PTX compute\_90\\
+Binding & pybind11, GIL dilepas saat kernel\\
+Batch retrieval & maks 16, jendela 0 ms\\
+BM25 & 8 thread, 4 segmen per thread\\
+Rerank & batch 64 pasangan, FP16\\
+LLM & 4 slot $\times$ 4.096 token\\\bottomrule
+\end{tabular}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Cadangan: mengulang pengukuran}
+\begin{lstlisting}[language=bash]
+bash cpp/build.sh                                   # bangun modul C++ (CUDA + OpenMP)
+.venv/bin/python -m pytest                          # 16 tes kebenaran
+.venv/bin/python -m server                          # API saja, tanpa UI
+bash loadtest/run_compare.sh                        # +- 2,5 jam: ablation, beban, build, end-to-end
+.venv/bin/python -m tools.bench_kernels             # micro-benchmark kernel
+.venv/bin/python -m tools.eval_recall --collection dummy_s --qa data/dummy/dummy_s/qa.jsonl
+bash docs/presentasi/buat.sh                        # angka + grafik + PDF presentasi ini
+\end{lstlisting}
+\vspace{1.5mm}\footnotesize
+Seluruh angka hasil ukur di slide dibangkitkan dari berkas di \texttt{results/} oleh \texttt{buat\_data.py}, jadi ikut berubah bila pengukuran diulang.
+\end{frame}
+\end{document}

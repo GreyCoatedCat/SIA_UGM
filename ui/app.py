@@ -376,7 +376,11 @@ def compare_fn(message: str, history: list, collection: str):
                     f"{'-' if sp is None else f'{sp:,.1f}×'} |")
     sp_total = b["__total"] / o["__total"] if o["__total"] else 0
     rows.append(f"| **Total retrieval** | **{b['__total']:,.1f} ms** | **{o['__total']:,.1f} ms** | **{sp_total:,.1f}×** |")
-    same = "**identik**" if top["baseline"] == top["optimized"] else "**berbeda** (cek urutan skor seri)"
+    if not top["baseline"] and not top["optimized"]:
+        same = ("**tidak dapat dinilai**, kedua mode tidak menemukan konteks di atas ambang relevansi "
+                "(wajar di koleksi sintetis; yang dibandingkan hanya waktunya)")
+    else:
+        same = "**identik**" if top["baseline"] == top["optimized"] else "**berbeda** (cek urutan skor seri)"
     head = (f'<div class="cmp-head">Optimized {sp_total:,.1f}× lebih cepat</div>'
             f'<div class="cmp-sub">Total retrieval {b["__total"]:,.1f} ms → {o["__total"]:,.1f} ms</div>\n\n')
     return (head + f"**Pertanyaan:** {q}\n\nMedian {reps} kali, koleksi `{collection}`, tanpa antrean & tanpa LLM.\n\n"
@@ -609,26 +613,45 @@ MOUNTAIN = _data_uri(ASSETS / "ugm-mountain.jpg", "image/jpeg")
 EMBLEM = _data_uri(ASSETS / "ugm-emblem-navy.png", "image/png")
 
 
-def _font_faces() -> str:
-    """Judul template memakai Proxima Nova (font komersial, tidak disertakan). Bila punya lisensinya,
-    taruh berkasnya (nama mengandung "proxima") di ui/assets/fonts/ agar ditanam ke CSS; bila font itu
-    terpasang di sistem, browser memakainya langsung. Tanpa keduanya dipakai Lato."""
+# Font yang ditanam dari ui/assets/fonts/ bila berkasnya ada: kata kunci di nama berkas -> nama keluarga.
+FONT_FILES = {"gama": "Gama Sans", "proxima": "Proxima Nova"}
+# Nama Gama Sans versi terpasang di sistem (nama lengkap & PostScript) untuk src: local().
+GAMA_LOCAL = {
+    (400, "normal"): ["Gama Sans", "Gama Sans Regular", "Gama-Sans-Regular", "GamaSans-Regular"],
+    (700, "normal"): ["Gama Sans Bold", "Gama-Sans-Bold", "GamaSans-Bold"],
+    (300, "normal"): ["Gama Sans Light", "Gama-Sans-Light", "GamaSans-Light"],
+    (300, "italic"): ["Gama Sans Light Italic", "Gama-Sans-Light-Italic", "GamaSans-LightItalic"],
+}
+
+
+def _font_weight(name: str) -> int:
+    for key, w in (("extrabold", 800), ("black", 800), ("semibold", 600), ("bold", 700), ("medium", 500), ("light", 300)):
+        if key in name:
+            return w
+    return 400
+
+
+def _font_faces(folder: Path | None = None) -> str:
+    """@font-face Gama Sans (font UGM) dan Proxima Nova (font judul template PPT). Keduanya tidak disertakan
+    di repo: pasang di sistem, atau taruh berkasnya di ui/assets/fonts/ (nama mengandung "gama"/"proxima")
+    lalu mulai ulang proses UI. Tanpa keduanya dipakai Lato."""
     fmt = {".otf": "opentype", ".ttf": "truetype", ".woff": "woff", ".woff2": "woff2"}
     mime = {".otf": "font/otf", ".ttf": "font/ttf", ".woff": "font/woff", ".woff2": "font/woff2"}
-    folder = ASSETS / "fonts"
+    folder = folder or ASSETS / "fonts"
+    faces: dict[tuple[str, int, str], list[str]] = {
+        ("Gama Sans", w, st): [f'local("{n}")' for n in names] for (w, st), names in GAMA_LOCAL.items()}
     files = sorted(f for f in folder.glob("*") if f.suffix.lower() in fmt) if folder.exists() else []
-    css = []
     for f in files:
         n = f.stem.lower().replace("-", "").replace("_", "").replace(" ", "")
-        if "proxima" not in n:
+        family = next((fam for key, fam in FONT_FILES.items() if key in n), None)
+        if family is None:
             continue
-        weight = 800 if ("extrabold" in n or "black" in n) else 700 if "bold" in n else 600 if "semibold" in n \
-            else 300 if "light" in n else 400
         style = "italic" if ("italic" in n or n.endswith("it")) else "normal"
-        css.append(f"@font-face {{ font-family: 'Proxima Nova'; font-weight: {weight}; font-style: {style}; "
-                   f"font-display: swap; src: url({_data_uri(f, mime[f.suffix.lower()])}) "
-                   f"format('{fmt[f.suffix.lower()]}'); }}")
-    return "\n".join(css)
+        ext = f.suffix.lower()
+        faces.setdefault((family, _font_weight(n), style), []).append(
+            f"url({_data_uri(f, mime[ext])}) format('{fmt[ext]}')")
+    return "\n".join(f"@font-face {{ font-family: '{fam}'; font-weight: {w}; font-style: {st}; font-display: swap; "
+                     f"src: {', '.join(src)}; }}" for (fam, w, st), src in faces.items())
 
 
 BRAND_HTML = (
@@ -681,7 +704,7 @@ PALETTE = {
     "checkbox_label_border_color": "#d3dbe3", "checkbox_label_text_color": "#1a1a1a",
     "checkbox_label_text_color_selected": "#074364", "stat_background_fill": "#074364",
 }
-FONT_STACK = ["Proxima Nova", "Lato", "Open Sans", "Noto Sans", "Segoe UI", "system-ui", "sans-serif"]
+FONT_STACK = ["Gama Sans", "Proxima Nova", "Lato", "Open Sans", "Noto Sans", "Segoe UI", "system-ui", "sans-serif"]
 THEME = gr.themes.Base(
     primary_hue=gr.themes.colors.blue,
     neutral_hue=gr.themes.colors.slate,
@@ -708,7 +731,7 @@ JS = """() => {
 }"""
 
 CSS = _font_faces() + """
-:root { --font: 'Proxima Nova', 'Lato', 'Open Sans', 'Noto Sans', system-ui, sans-serif;
+:root { --font: 'Gama Sans', 'Proxima Nova', 'Lato', 'Open Sans', 'Noto Sans', system-ui, sans-serif;
         --navy: #074364; --navy2: #0a5784; --mist: #F4F5FB; --stub: #E9EDEE; --ink: #1a1a1a; --ink2: #33464f;
         --muted: #5f6b73; --line: #e1e6ee; --line2: #d3dbe3; --sky: #6AA4C8; --note: #F5EA8D; --side-w: 280px;
         --foot-h: 38px; }
@@ -931,22 +954,22 @@ def build_results_page() -> None:
         gr.HTML(_page_header("04", "Hasil Speedup",
                              "Pengukuran sebelum (baseline) dan sesudah optimasi pada mesin yang sama. Angka dibaca "
                              "langsung dari berkas di <code>results/</code>; ulangi pengukuran dengan "
-                             "<code>bash loadtest/run_compare.sh</code> lalu muat ulang UI."))
+                             "<code>bash loadtest/run_compare.sh</code> (tabel dan grafik ikut diperbarui), lalu "
+                             "mulai ulang proses UI."))
         if not r["title"]:
             gr.Markdown("_Belum ada `results/comparison.md`. Jalankan `bash loadtest/run_compare.sh` "
                         "lalu `python -m tools.compare` untuk membuatnya._")
             return
         gr.HTML(r["cards"])
-        gr.HTML(f'<div class="res-meta">{r["title"]} · RTX 5050 Laptop 8 GB · Core i5-13450HX · '
-                'kualitas retrieval identik (lihat bagian terakhir)</div>')
+        gr.HTML(f'<div class="res-meta">{" · ".join(x for x in (r["title"], r["hardware"], r["quality_short"]) if x)}</div>')
 
-        _res_head("Retrieval di bawah beban: korpus sintetis 10⁶ chunk",
+        _res_head(f"Retrieval di bawah beban: {r['big_title']}",
                   "Uji beban Locust tanpa LLM, rata-rata 3 pengulangan per titik. Di skala ini kernel CUDA dan "
-                  "OpenMP paling terasa.")
+                  "OpenMP paling terasa. Embedding koleksi ini vektor acak: sah untuk latensi, bukan untuk relevansi.")
         fig("fig2_retrieval_qps", "fig1_retrieval_p95")
         gr.Markdown(r["big"], elem_classes=["res-md"])
 
-        _res_head("Retrieval di bawah beban: KB resmi UGM (1.920 chunk)",
+        _res_head(f"Retrieval di bawah beban: {r['ugm_title']}",
                   "Korpus kecil: pencarian sudah murah, percepatan datang dari reranking FP16 dan batching.")
         gr.Markdown(r["ugm"], elem_classes=["res-md"])
 
@@ -978,7 +1001,8 @@ def build_results_page() -> None:
         gr.Markdown(r["build"], elem_classes=["res-md"])
 
         if r["quality"]:
-            _res_head("Kualitas tetap sama", "Recall@k dan MRR mode baseline vs optimized (tools.eval_recall).")
+            _res_head("Kualitas retrieval", "Recall@k dan MRR baseline vs optimized (tools.eval_recall). Yang diukur dokumen "
+                      "yang ditemukan; isi jawaban LLM tidak dievaluasi.")
             gr.Markdown(r["quality"], elem_classes=["res-md"])
 
 

@@ -1,0 +1,14 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[font=\scriptsize\bfseries,text=ink,anchor=south west,inner sep=0]at(0,3.03){Latensi 1 permintaan (ms)};
+\draw[garis](0,0)--(6.40,0);
+\fill[cBase,rounded corners=.5mm](0.33,0)rectangle(0.95,2.412);\fill[cBase](0.33,0)rectangle(0.95,0.120);
+\node[lbl,anchor=south]at(0.64,2.412){184};\node[lbl,anchor=north,align=center,text width=12.8mm,font=\fontsize{6.4}{7.4}\selectfont]at(0.64,-.06){baseline};
+\fill[cOpt,rounded corners=.5mm](1.61,0)rectangle(2.23,1.570);\fill[cOpt](1.61,0)rectangle(2.23,0.120);
+\node[lbl,anchor=south]at(1.92,1.570){120};\node[lbl,anchor=north,align=center,text width=12.8mm,font=\fontsize{6.4}{7.4}\selectfont]at(1.92,-.06){+ CUDA top-k};
+\fill[cOpt,rounded corners=.5mm](2.89,0)rectangle(3.51,1.232);\fill[cOpt](2.89,0)rectangle(3.51,0.120);
+\node[lbl,anchor=south]at(3.20,1.232){94};\node[lbl,anchor=north,align=center,text width=12.8mm,font=\fontsize{6.4}{7.4}\selectfont]at(3.20,-.06){+ BM25 OpenMP};
+\fill[cOpt,rounded corners=.5mm](4.17,0)rectangle(4.79,0.593);\fill[cOpt](4.17,0)rectangle(4.79,0.120);
+\node[lbl,anchor=south]at(4.48,0.593){45};\node[lbl,anchor=north,align=center,text width=12.8mm,font=\fontsize{6.4}{7.4}\selectfont]at(4.48,-.06){+ FP16};
+\fill[cOpt,rounded corners=.5mm](5.45,0)rectangle(6.07,0.675);\fill[cOpt](5.45,0)rectangle(6.07,0.120);
+\node[lbl,anchor=south]at(5.76,0.675){51};\node[lbl,anchor=north,align=center,text width=12.8mm,font=\fontsize{6.4}{7.4}\selectfont]at(5.76,-.06){+ batching};
+\end{tikzpicture}

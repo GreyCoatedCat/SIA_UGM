@@ -1,0 +1,101 @@
+% Tema Beamer bergaya template presentasi UGM (versi terang): putih, navy #074364, pita #F4F5FB.
+% Dipakai dengan lualatex (fontspec). Font: Gama Sans bila terpasang, selain itu Lato.
+\ProvidesPackage{beamerthemeUGM}
+\RequirePackage{fontspec,tikz,booktabs,array,listings,etoolbox}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds,decorations.pathreplacing}
+
+\IfFontExistsTF{Gama Sans}{\setsansfont{Gama Sans}}{%
+  \setsansfont{Lato}[UprightFont={Lato Regular},BoldFont={Lato Bold},ItalicFont={Lato Italic},BoldItalicFont={Lato Bold Italic}]}
+\setmonofont{DejaVu Sans Mono}[Scale=0.82]
+
+\definecolor{navy}{HTML}{074364}   \definecolor{navyb}{HTML}{0A5784}
+\definecolor{mist}{HTML}{F4F5FB}   \definecolor{stub}{HTML}{E9EDEE}
+\definecolor{ink}{HTML}{1A1A1A}    \definecolor{muted}{HTML}{5F6B73}
+\definecolor{garis}{HTML}{D3DBE3}  \definecolor{langit}{HTML}{ECEDEF}
+% seri grafik (sama dengan grafik di aplikasi): baseline, optimized, rujukan, lain-lain
+\definecolor{cBase}{HTML}{2A78D6}  \definecolor{cOpt}{HTML}{EB6834}
+\definecolor{cRef}{HTML}{1BAF7A}   \definecolor{cLain}{HTML}{EDA100}
+% tempat kerja di diagram
+\definecolor{cpuT}{HTML}{DCE9F8}   \definecolor{gpuT}{HTML}{D8F1E6}   \definecolor{noteT}{HTML}{F5EA8D}
+
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{structure}{fg=navy}
+\setbeamercolor{frametitle}{fg=navy}
+\setbeamercolor{alerted text}{fg=cOpt!85!black}
+\setbeamercolor{item}{fg=navy}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamerfont{normal text}{size=\small}
+\AtBeginDocument{\usebeamerfont{normal text}\hyphenpenalty=10000\exhyphenpenalty=10000\tolerance=9000\emergencystretch=2em}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash\hyphenpenalty=10000}p{#1}}
+\newcolumntype{N}[1]{>{\raggedright\arraybackslash\hyphenpenalty=10000\leavevmode\bfseries\color{navy}}p{#1}}
+\newcommand{\hd}[1]{\leavevmode{\normalfont\color{muted}#1}}
+\setbeamersize{text margin left=8mm,text margin right=8mm}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\raisebox{0.28ex}{\tikz\fill[navy](0,0)rectangle(1.1mm,1.1mm);}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.35ex}{\tikz\fill[muted](0,0)rectangle(0.8mm,0.8mm);}}
+\setbeamertemplate{enumerate item}{\bfseries\insertenumlabel.}
+\setlength{\leftmargini}{4mm}\setlength{\leftmarginii}{4mm}
+\newcommand{\aset}{../../ui/assets}
+
+% kepala slide: pita abu-abu + blok navy + judul
+\setbeamertemplate{frametitle}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[stub]([yshift=-4.2mm]current page.north west)rectangle([xshift=5.2mm,yshift=-9mm]current page.north west);
+    \fill[navy]([xshift=5.2mm,yshift=-4.2mm]current page.north west)rectangle([xshift=6.6mm,yshift=-9mm]current page.north west);
+    \node[anchor=west,inner sep=0,navy,font=\usebeamerfont{frametitle}] at ([xshift=9mm,yshift=-6.6mm]current page.north west){\insertframetitle};
+  \end{tikzpicture}\vskip8.6mm}
+
+% kaki slide template
+\newcommand{\kakislide}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[mist]([yshift=5.6mm]current page.south west)rectangle(current page.south east);
+    \fill[navy](current page.south west)rectangle([xshift=34mm,yshift=5.6mm]current page.south west);
+    \node[white,font=\scriptsize\bfseries] at ([xshift=17mm,yshift=2.8mm]current page.south west){www.ugm.ac.id};
+    \node[navy,font=\scriptsize] at ([yshift=2.8mm]current page.south){Locally Rooted, Globally Respected};
+    \node[anchor=east,inner sep=0] at ([xshift=-13mm,yshift=2.8mm]current page.south east){\includegraphics[height=3.7mm]{\aset/ugm-logo-horizontal-navy.png}};
+    \node[navy,font=\scriptsize\bfseries,anchor=east] at ([xshift=-4mm,yshift=2.8mm]current page.south east){\insertframenumber};
+  \end{tikzpicture}}
+\setbeamertemplate{footline}{\kakislide\rule{0pt}{7.2mm}}
+\setbeamertemplate{background}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[opacity=.045,anchor=east,inner sep=0] at ([xshift=14mm,yshift=3mm]current page.east){\includegraphics[height=62mm]{\aset/ugm-emblem-navy.png}};
+  \end{tikzpicture}}
+
+% slide sampul & penutup: pegunungan + kartu logo (seperti slide judul template)
+\newcommand{\sampul}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[langit](current page.south west)rectangle(current page.north east);
+    \node[anchor=south,inner sep=0] at ([yshift=-4mm]current page.south){\includegraphics[width=\paperwidth]{\aset/ugm-mountain.jpg}};
+    \fill[mist]([xshift=9mm]current page.north west)rectangle([xshift=43mm,yshift=-50mm]current page.north west);
+    \fill[navy]([xshift=9mm,yshift=-50mm]current page.north west)rectangle([xshift=43mm,yshift=-51.8mm]current page.north west);
+    \node at ([xshift=26mm,yshift=-25mm]current page.north west){\includegraphics[width=25mm]{\aset/ugm-logo-stacked-navy.png}};
+    #1
+  \end{tikzpicture}\kakislide}
+
+% pembatas bagian
+\newcommand{\bagian}[3]{{\setbeamertemplate{background}{}%
+  \begin{frame}[plain]\begin{tikzpicture}[remember picture,overlay]
+    \fill[navy](current page.south west)rectangle(current page.north east);
+    \node[white,anchor=west,font=\fontsize{40}{42}\selectfont\bfseries] at ([xshift=14mm,yshift=14mm]current page.west){#1};
+    \node[white,anchor=west,font=\LARGE\bfseries] at ([xshift=14mm,yshift=-1mm]current page.west){#2};
+    \node[white!80!navy,anchor=north west,font=\normalsize,text width=108mm] at ([xshift=14mm,yshift=-7mm]current page.west){#3};
+  \end{tikzpicture}\end{frame}}}
+
+% gaya diagram
+\tikzset{
+  kotak/.style={draw=garis,fill=mist,rounded corners=.6mm,align=center,inner sep=1.4mm,font=\scriptsize,text=ink},
+  cpu/.style={kotak,draw=cBase!60,fill=cpuT}, gpu/.style={kotak,draw=cRef!70,fill=gpuT},
+  kuat/.style={kotak,draw=navy,fill=navy,text=white,font=\scriptsize\bfseries},
+  panah/.style={-{Latex[length=1.7mm]},navy,line width=.5pt},
+  ket/.style={font=\scriptsize,text=muted,align=left,inner sep=.5mm},
+  lbl/.style={font=\scriptsize,text=ink,inner sep=.5mm},
+}
+\newcommand{\besar}[2]{{\color{navy}\fontsize{22}{23}\selectfont\bfseries #1}\par\vspace{.9mm}{\scriptsize\color{muted}#2\par}}
+\newcommand{\sumber}[1]{{\par\vspace{.6mm}\fontsize{6.2}{7.4}\selectfont\color{muted}#1\par}}
+\newcommand{\inti}[1]{{\par\vspace{1mm}\color{navy}\bfseries\small #1\par}}
+
+\lstdefinestyle{kode}{language=C++,basicstyle=\ttfamily\fontsize{6.6}{8.2}\selectfont\color{ink},keywordstyle=\color{navyb}\bfseries,
+  commentstyle=\color{muted}\itshape,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  backgroundcolor=\color{mist},frame=single,framerule=.3pt,rulecolor=\color{garis},framesep=1.2mm,xleftmargin=1.4mm,xrightmargin=1.4mm,
+  aboveskip=1mm,belowskip=0mm,morekeywords={pragma,omp,parallel,schedule,dynamic}}
+\lstset{style=kode}

@@ -35,7 +35,7 @@ ablation, dan laporan sebelum–sesudah (bagian *Optimasi* di bawah).
 | `loadtest/` | skenario Locust, orkestrator sapuan konkurensi (`run.py`), benchmark satu mode (`run_full.sh`), evaluasi sebelum–sesudah (`run_compare.sh`) |
 | `cpp/` | modul C++ `rag_hpc`: kernel CUDA similarity + top-k, BM25 OpenMP (pybind11) — lihat [cpp/README.md](cpp/README.md) |
 | `tests/` | uji otomatis (pytest): kesetaraan CUDA vs NumPy, OpenMP vs SciPy, ingest paralel, antrean FIFO, retrieval optimized vs baseline |
-| `docs/` | [isian bagian merah proposal](docs/isian_proposal.md) dari hasil pengukuran |
+| `docs/` | [isian bagian merah proposal](docs/isian_proposal.md) dan [presentasi](docs/presentasi/presentasi.pdf) (LaTeX Beamer; bangun ulang dengan `bash docs/presentasi/buat.sh`) |
 | `demo.sh` | menyalakan server LLM + API + UI dengan satu perintah |
 | `config.yaml` | semua parameter (model, retrieval, ambang relevansi, mode baseline/optimized) |
 | `data/` | KB, hasil scraping, data dummy (dibuat otomatis, tidak di-commit) |
@@ -225,13 +225,13 @@ Catatan untuk LLM:
   dari efek batching.
 
 Parameter tiap mode ada di `config.yaml → modes`. Status modul C++ tampil di
-header UI dan `GET /api/health → hpc`.
+sidebar UI dan `GET /api/health → hpc`.
 
 ### Demo langsung
 
 1. Jalankan server LLM, API, dan UI seperti di bagian *Menjalankan*.
-2. **Tab Chat.** Pilih mode **baseline** atau **optimized** dengan tombol
-   radio, lalu ajukan pertanyaan. Panel *Latensi per tahap* menampilkan waktu
+2. **Tab Chat.** Pilih mode **baseline** atau **optimized** di kotak tanya,
+   lalu ajukan pertanyaan. Panel *Latensi per tahap* menampilkan waktu
    setiap tahap. Di mode optimized ditampilkan juga ukuran batch, waktu kernel
    CUDA (similarity + top-k), BM25 OpenMP, dan penghematan overlap.
 3. **Tombol "Bandingkan mode".** Pertanyaan yang sama dijalankan 5× di kedua
@@ -250,98 +250,117 @@ header UI dan `GET /api/health → hpc`.
    dijalankan: kartu angka utama, grafik `results/figures/`, tabel dari
    `results/comparison.md`, ablation + hukum Amdahl, micro-benchmark kernel,
    dan Recall@k baseline vs optimized. Halaman ini membaca berkas di
-   `results/`, jadi muat ulang UI setelah mengulang pengukuran.
+   `results/` saat UI dinyalakan, jadi mulai ulang proses UI (bukan sekadar
+   memuat ulang tab browser) setelah mengulang pengukuran.
 
 ### Evaluasi sebelum–sesudah
 
 ```bash
-bash loadtest/run_compare.sh     # ±2,5 jam: ablation + run_full.sh baseline & optimized + laporan
+bash loadtest/run_compare.sh     # ±2,5 jam: ablation + run_full.sh baseline & optimized + laporan + grafik
 ```
+
+Skrip ini mematikan server LLM di sebagian tahap, jadi ia berhenti bila UI demo
+masih menyala. Yang perlu berjalan hanya `python -m server`.
 
 ```bash
 .venv/bin/python -m tools.ablation --collections ugm dummy_l    # kontribusi per optimasi
 ```
 
 ```bash
-.venv/bin/python -m tools.compare                                # tulis ulang results/comparison.md
+# tulis ulang laporan & grafik dari run yang sudah ada; --since = tanggal awal run yang dipakai
+.venv/bin/python -m tools.compare --since 20261201 --llm-ref results/loadtest/20261120-120322_baseline_ugm
+.venv/bin/python -m tools.plots --since 20261201
 ```
 
-### Hasil sebelum–sesudah (23 Nov 2026)
+### Hasil sebelum–sesudah (1 Des 2026)
 
 Diukur dengan `bash loadtest/run_compare.sh` pada RTX 5050 Laptop 8 GB, i5-13450HX, RAM 15 GB:
-- baseline dan optimized diukur pada sesi yang sama, rata-rata 3 pengulangan per titik, tanpa satu pun request gagal;
+- baseline dan optimized diukur pada sesi yang sama, rata-rata 3 pengulangan per titik, tanpa satu pun request gagal
+  (72 run); modul C++ sudah termasuk perbaikan OOM (lihat `tests/test_cuda_oom.py`);
 - laporan lengkap ada di [results/comparison.md](results/comparison.md);
-- ablation ada di `results/ablation/ablation-20261123-140352.md`.
+- ablation ada di `results/ablation/ablation-20261201-171938.md`.
+
+Run 23 Nov tidak dipakai lagi. Pada uji bebannya tahap CPU baseline abnormal lambat (vektor 109 ms, BM25 52 ms),
+sedangkan 20 Nov dan 1 Des konsisten (69–74 ms dan 34–36 ms). Akibatnya sebagian rasio 23 Nov terlalu tinggi, misalnya
+vektor 20,5× dan throughput 6,8×. Ablation 23 Nov (di dalam proses, 15 menit sebelumnya) justru normal (70,5 dan 33,9 ms),
+jadi gangguannya muncul saat uji beban. Penyebabnya tidak diketahui pasti; kondisi CPU/daya dugaannya.
 
 | Metrik | Baseline | Optimized | Percepatan |
 |---|---:|---:|---:|
-| Retrieval 10⁶ chunk, throughput jenuh (100 pengguna) | 3,9 QPS | 26,6 QPS | **6,8×** |
-| Retrieval 10⁶ chunk, p95 (50 pengguna) | 11,0 s | 0,70 s | **15,8×** |
-| Retrieval 10⁶ chunk, latensi 1 pengguna (p50) | 257 ms | 60 ms | **4,3×** |
-| Retrieval KB resmi, throughput jenuh (50 pengguna) | 6,3 QPS | 13,9 QPS | **2,2×** |
-| Retrieval KB resmi, latensi 1 pengguna (p50) | 140 ms | 79 ms | **1,8×** |
-| End-to-end + LLM, throughput token (50 pengguna)¹ | 13,6 tok/s | 32,5 tok/s | **2,4×** |
-| End-to-end + LLM, jawaban selesai (10–100 pengguna) | ±0,04/s | ±0,08/s | **2,0×** |
-| Build indeks, 14 dokumen resmi | 30,6 s | 9,6 s | **3,2×** |
-| Build indeks, 1.000 PDF | 64,0 s | 11,7 s | **5,5×** |
+| Retrieval 10⁶ chunk, throughput jenuh (100 pengguna) | 5,2 QPS | 28,0 QPS | **5,4×** |
+| Retrieval 10⁶ chunk, p95 (50 pengguna)³ | 9,7 s | 0,55 s | **17,8×** |
+| Retrieval 10⁶ chunk, latensi 1 pengguna (p50) | 193 ms | 55 ms | **3,5×** |
+| Retrieval KB resmi, throughput jenuh (50 pengguna) | 6,5 QPS | 14,5 QPS | **2,2×** |
+| Retrieval KB resmi, latensi 1 pengguna (p50) | 140 ms | 67 ms | **2,1×** |
+| End-to-end + LLM, throughput token (50 pengguna)¹ | 13,6 tok/s | 32,0 tok/s | **2,4×** |
+| … dibanding runtime yang sama (llama-server serial) | 15,8 tok/s | 32,0 tok/s | **2,0×** |
+| End-to-end + LLM, jawaban selesai (10–100 pengguna)² | ±0,04/s | ±0,09–0,10/s | **2,4–2,5×** |
+| Build indeks, 14 dokumen resmi | 24,5 s | 8,9 s | **2,7×** |
+| Build indeks, 1.000 PDF | 50,5 s | 11,1 s | **4,6×** |
 
-¹ Baseline asli (Ollama bawaan, 20 Nov). Throughput token dipakai karena parameter
-sampling bawaan Ollama dan llama.cpp menghasilkan panjang jawaban yang berbeda
-(median 297 vs 390–434 token).
+¹ Baseline asli (Ollama bawaan, 20 Nov, jadi bukan sesi yang sama). Throughput token dipakai karena
+parameter sampling bawaan Ollama dan llama.cpp menghasilkan panjang jawaban yang berbeda
+(median 297 Ollama, 360 llama-server serial, 275 optimized).
+
+² Terpengaruh panjang jawaban: median token per jawaban optimized (275) lebih pendek dari Ollama (297) dan serial (360).
+Angka yang bisa dibandingkan adalah throughput token (10/50/100 pengguna: 2,5/2,4/2,4× dibanding Ollama).
+
+³ Rata-rata 3 run. Satu run baseline lambat (12,0 s; dua lainnya 8,9 dan 8,3 s). Dengan run median rasionya 16,2×; baseline
+20 Nov (7,8–7,9 s di ketiga run) memberi 14,3×. Di tingkat pengguna lain 3,7× (1), 6,5× (10), dan 9,3× (100).
 
 **Per tahap, 10⁶ chunk, 1 pengguna (lewat HTTP):**
 
 | Tahap | Baseline | Optimized | Percepatan |
 |---|---:|---:|---:|
-| Pencarian vektor (CUDA) | 109 ms | 5,3 ms | 20,5× |
-| BM25 (OpenMP, 8 thread) | 52 ms | 5,9 ms | 8,9× |
-| Rerank (FP16) | 79 ms | 35 ms | 2,2× |
+| Pencarian vektor (CUDA, dibanding NumPy 1 thread) | 73,9 ms | 4,7 ms | 15,8× |
+| BM25 (OpenMP C++ 8 thread, dibanding SciPy) | 33,8 ms | 4,2 ms | 8,0× |
+| Rerank (FP16) | 70,9 ms | 33,5 ms | 2,1× |
 
 **Ablation** (kumulatif, di dalam proses, latensi diukur bergiliran antar-konfigurasi):
 
 | Konfigurasi | 10⁶ chunk: latensi | 10⁶ chunk: QPS jenuh | KB resmi: latensi | KB resmi: QPS jenuh |
 |---|---:|---:|---:|---:|
-| baseline | 188 ms | 5,3 | 148 ms | 6,9 |
-| + CUDA top-k | 121 ms | 7,8 | 146 ms | 6,8 |
+| baseline | 184 ms | 5,3 | 148 ms | 6,9 |
+| + CUDA top-k | 120 ms | 7,9 | 147 ms | 6,8 |
 | + BM25 OpenMP | 94 ms | 9,7 | 144 ms | 6,8 |
-| + FP16 | 45 ms | 19,7 | 57 ms | 16,5 |
-| + dynamic batching | 50 ms | **30,7** | 60 ms | 15,4 |
+| + FP16 | 45 ms | 19,3 | 57 ms | 16,6 |
+| + dynamic batching | 51 ms | **30,7** | 61 ms | 15,8 |
 
 **End-to-end dengan LLM, throughput token sistem (tok/s):**
 
 | Pengguna | Baseline asli (Ollama) | Pipeline baseline di llama-server (serial) | Optimized |
 |---:|---:|---:|---:|
-| 1 | 13,5 | 16,5 | 16,3 |
-| 10 | 13,1 | 16,0 | 32,3 |
-| 50 | 13,6 | 15,8 | 32,5 |
-| 100 | 13,0 | 15,0 | 28,7 |
+| 1 | 13,5 | 16,6 | 17,1 |
+| 10 | 13,1 | 16,6 | 32,9 |
+| 50 | 13,6 | 15,8 | 32,0 |
+| 100 | 13,0 | 15,7 | 30,8 |
 
 Kolom tengah adalah ablation. Runtime baru (semua layer di GPU) menyumbang
-±1,2×, dan continuous batching 4 permintaan menambah ±2×.
+±1,2–1,3×, dan continuous batching 4 permintaan menambah ±2× (16,6 → 32,9 tok/s pada 10 pengguna).
 
 **Analisis bottleneck & hukum Amdahl:**
 - **Retrieval 10⁶ chunk.**
-  - Sebelum optimasi, waktu terbagi rata: vektor 38%, BM25 18%, rerank 38%.
-  - CUDA dan OpenMP mempercepat dua tahap pertama 9–20×, tapi tanpa FP16
-    percepatan keseluruhan tertahan di 2,0×. Inilah hukum Amdahl: rerank
+  - Sebelum optimasi, waktu terbagi: vektor 38%, BM25 18%, rerank 40%.
+  - CUDA dan OpenMP mempercepat dua tahap pertama ±8–11× di dalam proses, tapi tanpa FP16
+    percepatan keseluruhan tertahan di 1,96×. Inilah hukum Amdahl: rerank
     tidak tersentuh.
-  - Setelah FP16, rerank kembali menjadi bottleneck (±70% waktu).
-  - Dynamic batching tidak mempercepat satu permintaan, tapi menaikkan
-    throughput 56% karena satu kali baca matriks di GPU dipakai banyak kueri.
-- **KB resmi (1.920 chunk).**
-  - Rerank memakan 97% waktu, jadi hanya FP16 yang berpengaruh (2,5×).
+  - Setelah FP16, rerank kembali menjadi bottleneck (±65% waktu).
+  - Dynamic batching tidak mempercepat satu permintaan (45 → 51 ms), tapi menaikkan
+    throughput 59% karena satu kali baca matriks di GPU dipakai banyak kueri.
+- **KB resmi (1.923 chunk).**
+  - Rerank memakan 97% waktu, jadi hanya FP16 yang berpengaruh (2,6×).
   - Batching tidak menambah throughput karena rerank sudah compute-bound
     (±130 ribu token/s), sesuai profil reranker.
 - **End-to-end.**
   - Decode LLM adalah > 95% waktu, sehingga percepatan retrieval hampir tak
     terasa per jawaban.
-  - Yang mengubah kapasitas adalah batching LLM: 2× jawaban per detik dan
-    TTFT p50 pada 100 pengguna turun 86 → 61 s.
+  - Yang mengubah kapasitas adalah batching LLM: 2× throughput token dan, dibanding serial di runtime
+    yang sama, TTFT p50 pada 100 pengguna turun 99,7 → 75,0 s (Ollama 85,7 s).
   - Antrean tetap panjang karena 4 slot × ±19 tok/s belum cukup untuk 10+
     pengguna. Ini bottleneck berikutnya: perlu GPU lebih besar atau model
     lebih kecil.
 - **Build indeks.**
-  - Setelah parsing paralel (±8×: 13,9 → 1,7 s dan 25,4 → 2,9 s), embedding menjadi 73–80% waktu build dan
+  - Setelah parsing paralel (5–6×: 8,3 → 1,6 s dan 16,4 → 2,7 s), embedding menjadi 73–80% waktu build dan
     compute-bound di FP16.
 
 **Analisis tingkat kernel** (`tools.bench_kernels`, `tools.profile_gpu`; grafik di `results/figures/`):
@@ -370,9 +389,8 @@ Kolom tengah adalah ablation. Runtime baru (semua layer di GPU) menyumbang
 - embedding FP16 setara FP32 (cosine 1,000000).
 
 **Keterbatasan pengukuran:**
-- Laptop dalam kondisi mengisi daya dan GPU dibatasi daya (±34 W saat LLM).
-  Angka baseline hari ini ±20–25% lebih lambat daripada 20 Nov, tetapi kedua
-  mode diukur dalam kondisi yang sama.
+- Laptop dalam kondisi terhubung daya dan GPU dibatasi daya (±34 W saat LLM). Baseline 1 Des sejalan dengan
+  20 Nov; baseline 23 Nov lebih lambat (lihat awal bagian ini), jadi rasio 23 Nov tidak dipakai.
 - Aplikasi desktop memakai ±0,6–1,3 GB VRAM. Bila VRAM bebas kurang dari
   ±5,5 GB, `tools.llm_server` otomatis menaruh sebagian layer di CPU
   (`--fit`).
@@ -417,8 +435,8 @@ Kolom tengah adalah ablation. Runtime baru (semua layer di GPU) menyumbang
 ```
 
 ```bash
-# Grafik untuk laporan dari semua hasil -> results/figures/fig1..fig8.png
-.venv/bin/python -m tools.plots
+# Grafik untuk laporan -> results/figures/fig1..fig8.png (--since = tanggal awal run yang dipakai)
+.venv/bin/python -m tools.plots --since 20261201
 ```
 
 ```bash
@@ -549,6 +567,12 @@ LLM. Jawaban di dalam KB selalu menyertakan sitasi `[n]`.
   pemanggil. Kalau model dipanggil langsung dari thread pool server, VRAM
   bertambah mengikuti jumlah pengguna sampai muncul `CUBLAS_STATUS_ALLOC_FAILED`
   (terjadi pada 50+ pengguna sebelum diperbaiki).
+- **Font**: UI memakai Gama Sans, lalu Proxima Nova, lalu Lato. Dua yang pertama
+  tidak disertakan. Pasang di sistem, atau taruh berkasnya di `ui/assets/fonts/`
+  (nama mengandung `gama` atau `proxima`, tidak ikut ter-commit), lalu mulai
+  ulang proses UI.
+- **VRAM bebas menurut `nvidia-smi`**: driver mencadangkan ±446 MiB yang tidak
+  dihitung sebagai terpakai. Lihat kolom `memory.free`, bukan total − terpakai.
 - **Server tidak bisa dihubungi dari UI**: pastikan `python -m server` berjalan
   dan `ui.api_url` di config benar.
 - **Pertanyaan relevan malah ditolak**: turunkan `retrieval.min_rerank_score`

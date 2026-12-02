@@ -1,0 +1,24 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[font=\scriptsize\bfseries,text=ink,anchor=south west,inner sep=0]at(-.5,3.15){Throughput (kueri per detik)};
+\draw[garis,line width=.3pt](0,0.00)--(4.60,0.00);\node[ket,anchor=east]at(-.02,0.00){0};
+\draw[garis,line width=.3pt](0,0.97)--(4.60,0.97);\node[ket,anchor=east]at(-.02,0.97){10};
+\draw[garis,line width=.3pt](0,1.93)--(4.60,1.93);\node[ket,anchor=east]at(-.02,1.93){20};
+\draw[garis,line width=.3pt](0,2.90)--(4.60,2.90);\node[ket,anchor=east]at(-.02,2.90){30};
+\node[ket,anchor=north]at(0.00,-.04){1};
+\node[ket,anchor=north]at(2.30,-.04){10};
+\node[ket,anchor=north]at(3.91,-.04){50};
+\node[ket,anchor=north]at(4.60,-.04){100};
+\node[ket,anchor=north]at(2.30,-.34){Pengguna konkuren};
+\draw[cBase,line width=1.1pt](0.00,0.04)--(2.30,0.40)--(3.91,0.47)--(4.60,0.50);
+\fill[white](0.00,0.04)circle(.085);\fill[cBase](0.00,0.04)circle(.06);
+\fill[white](2.30,0.40)circle(.085);\fill[cBase](2.30,0.40)circle(.06);
+\fill[white](3.91,0.47)circle(.085);\fill[cBase](3.91,0.47)circle(.06);
+\fill[white](4.60,0.50)circle(.085);\fill[cBase](4.60,0.50)circle(.06);
+\node[lbl,anchor=west,align=left]at(4.70,0.50){Baseline};
+\draw[cOpt,line width=1.1pt](0.00,0.05)--(2.30,0.47)--(3.91,2.11)--(4.60,2.70);
+\fill[white](0.00,0.05)circle(.085);\fill[cOpt](0.00,0.05)circle(.06);
+\fill[white](2.30,0.47)circle(.085);\fill[cOpt](2.30,0.47)circle(.06);
+\fill[white](3.91,2.11)circle(.085);\fill[cOpt](3.91,2.11)circle(.06);
+\fill[white](4.60,2.70)circle(.085);\fill[cOpt](4.60,2.70)circle(.06);
+\node[lbl,anchor=west,align=left]at(4.70,2.70){Optimized};
+\end{tikzpicture}

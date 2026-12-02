@@ -1,0 +1,91 @@
+{
+  "mode": "optimized",
+  "paths": [
+    "data/dummy/files_pdf_1000"
+  ],
+  "runs": [
+    {
+      "n_files": 1000,
+      "n_chunks": 6547,
+      "timings_ms": {
+        "ingest_wall": 2790.004,
+        "ingest_parse_clean_cpu": 20292.298,
+        "ingest_chunk_cpu": 211.723,
+        "ingest_store_cpu": 234.706,
+        "index_load_chunk_ids": 3.821,
+        "index_embed": 8123.889,
+        "index_bm25": 214.49,
+        "index_save": 4.45,
+        "total": 11148.599572999956
+      }
+    },
+    {
+      "n_files": 1000,
+      "n_chunks": 6547,
+      "timings_ms": {
+        "ingest_wall": 2759.344,
+        "ingest_parse_clean_cpu": 19982.334,
+        "ingest_chunk_cpu": 215.857,
+        "ingest_store_cpu": 236.946,
+        "index_load_chunk_ids": 3.878,
+        "index_embed": 8074.515,
+        "index_bm25": 210.7,
+        "index_save": 4.391,
+        "total": 11063.516412999888
+      }
+    },
+    {
+      "n_files": 1000,
+      "n_chunks": 6547,
+      "timings_ms": {
+        "ingest_wall": 2685.651,
+        "ingest_parse_clean_cpu": 20029.058,
+        "ingest_chunk_cpu": 214.887,
+        "ingest_store_cpu": 226.768,
+        "index_load_chunk_ids": 4.248,
+        "index_embed": 8086.885,
+        "index_bm25": 212.927,
+        "index_save": 4.395,
+        "total": 11005.802224000035
+      }
+    }
+  ],
+  "summary": {
+    "ingest_wall": {
+      "mean_ms": 2745.0,
+      "std_ms": 53.63
+    },
+    "ingest_parse_clean_cpu": {
+      "mean_ms": 20101.23,
+      "std_ms": 167.11
+    },
+    "ingest_chunk_cpu": {
+      "mean_ms": 214.16,
+      "std_ms": 2.16
+    },
+    "ingest_store_cpu": {
+      "mean_ms": 232.81,
+      "std_ms": 5.35
+    },
+    "index_load_chunk_ids": {
+      "mean_ms": 3.98,
+      "std_ms": 0.23
+    },
+    "index_embed": {
+      "mean_ms": 8095.1,
+      "std_ms": 25.69
+    },
+    "index_bm25": {
+      "mean_ms": 212.71,
+      "std_ms": 1.9
+    },
+    "index_save": {
+      "mean_ms": 4.41,
+      "std_ms": 0.03
+    },
+    "total": {
+      "mean_ms": 11072.64,
+      "std_ms": 71.83
+    }
+  }
+}

@@ -1,0 +1,21 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[lbl,anchor=east,align=right]at(-.1,0.39){KB resmi\\(\nUgm{} chunk)};
+\fill[cRef](0.025,0.00)rectangle(6.012,0.78);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(3.018,0.39){122};
+\fill[cLain](6.042,0.00)rectangle(6.427,0.78);
+\node[lbl,anchor=west,font=\scriptsize\bfseries]at(6.51,0.39){131 ms};
+\node[lbl,anchor=east,align=right]at(-.1,-0.67){Korpus sintetis\\($10^6$ chunk)};
+\fill[cBase](0.000,-1.06)rectangle(3.605,-0.28);
+\node[font=\scriptsize\bfseries,text=white,inner sep=0]at(1.803,-0.67){74};
+\fill[cOpt](3.635,-1.06)rectangle(5.265,-0.28);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(4.450,-0.67){34};
+\fill[cRef](5.295,-1.06)rectangle(8.752,-0.28);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(7.024,-0.67){71};
+\fill[cLain](8.782,-1.06)rectangle(9.370,-0.28);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(9.076,-0.67){13};
+\node[lbl,anchor=west,font=\scriptsize\bfseries]at(9.45,-0.67){191 ms};
+\fill[cBase](0.00,1.00)rectangle++(.22,.22);\node[lbl,anchor=west]at(0.24,1.11){Pencarian vektor};
+\fill[cOpt](2.52,1.00)rectangle++(.22,.22);\node[lbl,anchor=west]at(2.76,1.11){BM25};
+\fill[cRef](3.64,1.00)rectangle++(.22,.22);\node[lbl,anchor=west]at(3.88,1.11){Rerank};
+\fill[cLain](5.00,1.00)rectangle++(.22,.22);\node[lbl,anchor=west]at(5.24,1.11){Embedding + lain-lain};
+\end{tikzpicture}

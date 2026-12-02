@@ -1,0 +1,12 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[font=\scriptsize\bfseries,text=ink,anchor=south west,inner sep=0]at(0,3.18){Waktu per kueri (ms), $10^6$ vektor};
+\draw[garis](0,0)--(5.60,0);
+\fill[cBase,rounded corners=.5mm](0.39,0)rectangle(1.01,2.544);\fill[cBase](0.39,0)rectangle(1.01,0.120);
+\node[lbl,anchor=south]at(0.70,2.544){74,4};\node[lbl,anchor=north,align=center,text width=14.0mm,font=\fontsize{6.4}{7.4}\selectfont]at(0.70,-.06){NumPy\\1 thread};
+\fill[cOpt,rounded corners=.5mm](1.79,0)rectangle(2.41,0.242);\fill[cOpt](1.79,0)rectangle(2.41,0.120);
+\node[lbl,anchor=south]at(2.10,0.242){7,06};\node[lbl,anchor=north,align=center,text width=14.0mm,font=\fontsize{6.4}{7.4}\selectfont]at(2.10,-.06){CUDA\\m = 1};
+\fill[cOpt,rounded corners=.5mm](3.19,0)rectangle(3.81,0.073);\fill[cOpt](3.19,0)rectangle(3.81,0.073);
+\node[lbl,anchor=south]at(3.50,0.073){2,12};\node[lbl,anchor=north,align=center,text width=14.0mm,font=\fontsize{6.4}{7.4}\selectfont]at(3.50,-.06){CUDA\\m = 4};
+\fill[cOpt,rounded corners=.5mm](4.59,0)rectangle(5.21,0.034);\fill[cOpt](4.59,0)rectangle(5.21,0.034);
+\node[lbl,anchor=south]at(4.90,0.034){0,99};\node[lbl,anchor=north,align=center,text width=14.0mm,font=\fontsize{6.4}{7.4}\selectfont]at(4.90,-.06){CUDA\\m = 16};
+\end{tikzpicture}

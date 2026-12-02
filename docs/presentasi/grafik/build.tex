@@ -1,0 +1,24 @@
+\begin{tikzpicture}[x=1cm,y=1cm]
+\node[lbl,anchor=east,align=right]at(-.1,0.20){14 dok. resmi, baseline};
+\fill[cBase](0.000,0.00)rectangle(0.463,0.40);
+\fill[cOpt](0.493,0.00)rectangle(1.414,0.40);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(0.953,0.20){16,0};
+\node[lbl,anchor=west,font=\scriptsize\bfseries]at(1.51,0.20){24,5 s};
+\node[lbl,anchor=east,align=right]at(-.1,-0.48){14 dok. resmi, optimized};
+\fill[cBase](0.000,-0.68)rectangle(0.065,-0.28);
+\fill[cOpt](0.095,-0.68)rectangle(0.493,-0.28);
+\node[lbl,anchor=west,font=\scriptsize\bfseries]at(0.58,-0.48){8,9 s};
+\node[lbl,anchor=east,align=right]at(-.1,-1.16){1.000 PDF, baseline};
+\fill[cBase](0.000,-1.36)rectangle(0.944,-0.96);
+\node[font=\scriptsize\bfseries,text=white,inner sep=0]at(0.472,-1.16){16,4};
+\fill[cOpt](0.974,-1.36)rectangle(2.958,-0.96);
+\node[font=\scriptsize\bfseries,text=ink,inner sep=0]at(1.966,-1.16){33,9};
+\node[lbl,anchor=west,font=\scriptsize\bfseries]at(3.05,-1.16){50,5 s};
+\node[lbl,anchor=east,align=right]at(-.1,-1.84){1.000 PDF, optimized};
+\fill[cBase](0.000,-2.04)rectangle(0.130,-1.64);
+\fill[cOpt](0.160,-2.04)rectangle(0.612,-1.64);
+\node[lbl,anchor=west,font=\scriptsize\bfseries]at(0.71,-1.84){11,1 s};
+\fill[cBase](-2.60,0.62)rectangle++(.22,.22);\node[lbl,anchor=west]at(-2.36,0.73){Parsing + chunking};
+\fill[cOpt](0.15,0.62)rectangle++(.22,.22);\node[lbl,anchor=west]at(0.39,0.73){Embedding};
+\fill[cRef](1.85,0.62)rectangle++(.22,.22);\node[lbl,anchor=west]at(2.09,0.73){BM25 + simpan};
+\end{tikzpicture}

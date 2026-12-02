@@ -162,11 +162,13 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
 
     lt = latest_loadtests(root, a.since)
+    if not lt and not latest_builds(root, a.since):
+        raise SystemExit(f"Tidak ada hasil sejak {a.since}; {a.out} tidak diubah. Pakai --since YYYYMMDD.")
     L = [f"# Perbandingan sebelum vs sesudah optimasi — {datetime.now():%Y-%m-%d %H:%M}", "",
          "Sumber: hasil terbaru di `results/` (rata-rata 3 pengulangan per titik). "
          "Baseline dan optimized diukur pada sesi yang sama dengan protokol yang sama (`loadtest/run_full.sh`).", ""]
 
-    for col, title in (("ugm", "KB resmi UGM (1.920 chunk)"), ("dummy_l", "Korpus sintetis 10⁶ chunk")):
+    for col, title in (("ugm", "KB resmi UGM"), ("dummy_l", "Korpus sintetis 10⁶ chunk")):
         b, o = lt.get(("baseline", col, False)), lt.get(("optimized", col, False))
         if b and o:
             L += [f"## Retrieval saja — {title}", "", f"`{b['dir']}` vs `{o['dir']}`", ""] + retrieval_table(b, o)
@@ -223,7 +225,10 @@ def main(argv=None) -> None:
                      f"{f0((r4.get('wall_ms_per_round') or 0) / 1000, 1)} |")
         L.append("")
 
+    # Ablation dari sesi yang sama: yang terbaru tetapi tidak lebih baru dari uji beban terakhir yang dipakai.
     abl = sorted((root / "ablation").glob("ablation-*.md"))
+    newest = max((d["dir"][:15] for d in lt.values()), default="")
+    abl = [f for f in abl if f.stem[-15:] <= newest] or abl
     if abl:
         L += [f"## Ablation per optimasi", "", f"Lihat `{abl[-1].relative_to(root.parent)}`.", ""]
 

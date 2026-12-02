@@ -18,15 +18,15 @@ ditandai terpisah dari dokumen resmi."*
 
 > [Tetapkan angka target setelah profiling baseline, misalnya p95 < X detik pada Y pengguna konkuren.]
 
-Usulan target (baseline → hasil tercapai, 23 Nov 2026):
+Usulan target (baseline → hasil tercapai, 1 Des 2026):
 
 | Target | Baseline | Tercapai |
 |---|---:|---:|
-| Retrieval korpus 10⁶ chunk: **p95 < 1 detik pada 50 pengguna konkuren** | 11,0 s | 0,70 s |
-| Retrieval KB resmi: **throughput ≥ 2× baseline** pada 50 pengguna | 6,3 QPS | 13,9 QPS (2,2×) |
-| End-to-end dengan LLM: **throughput token ≥ 2× baseline** pada ≥ 10 pengguna | 13,1–13,6 tok/s | 32,3–32,5 tok/s (2,4×) |
-| End-to-end, 1 pengguna: **TTFT p50 < 2 detik** | 1,4 s | 1,8 s |
-| **Build indeks dokumen resmi < 15 detik** (pembaruan dokumen cepat) | 30,6 s | 9,6 s |
+| Retrieval korpus 10⁶ chunk: **p95 < 1 detik pada 50 pengguna konkuren** | 9,7 s (median run 8,9 s) | 0,55 s |
+| Retrieval KB resmi: **throughput ≥ 2× baseline** pada 50 pengguna | 6,5 QPS | 14,5 QPS (2,2×) |
+| End-to-end dengan LLM: **throughput token ≥ 2× baseline** pada ≥ 10 pengguna | 13,0–13,6 tok/s | 30,8–32,9 tok/s (2,4–2,5×; runtime sama 2,0×) |
+| End-to-end, 1 pengguna: **TTFT p50 < 2 detik** | 1,4 s | 1,7 s |
+| **Build indeks dokumen resmi < 15 detik** (pembaruan dokumen cepat) | 24,5 s | 8,9 s |
 
 Catatan jujur untuk laporan: p95 end-to-end pada ≥ 10 pengguna tetap puluhan detik,
 karena satu GPU 8 GB hanya cukup untuk 4 slot LLM paralel (±19 token/s per slot). Ini
@@ -36,7 +36,7 @@ batas perangkat keras, bukan batas pipeline.
 
 | Skala | Jumlah chunk nyata | Isi |
 |---|---:|---|
-| Kecil | 1.920 (resmi) + 10.002 (`dummy_s`) | 14 dokumen akademik resmi UGM + data sintetis |
+| Kecil | 1.923 (resmi) + 10.002 (`dummy_s`) | 15 dokumen akademik resmi UGM + data sintetis |
 | Sedang | 100.007 (`dummy_m`) | data sintetis (`tools/gen_dummy.py`) |
 | Besar | 1.000.006 (`dummy_l`) | data sintetis (`tools/gen_dummy.py`) |
 
