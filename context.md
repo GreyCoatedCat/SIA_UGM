@@ -4,6 +4,8 @@ Ringkasan untuk orang atau asisten AI yang melanjutkan proyek ini: apa yang diba
 dibuat begitu, apa yang sudah terbukti, dan apa yang belum. Petunjuk pemakaian lengkap ada di
 [README.md](README.md); dokumen ini tidak mengulangnya.
 
+Repositori pengerjaan: https://github.com/GreyCoatedCat/SIA_UGM (remote git lokal masih `GreyCoatedCat/tugas_HPC`).
+
 Kondisi per **1 Desember 2026**: commit `6bed835` ditambah perbaikan hari itu yang belum di-commit
 (lihat bagian 10).
 

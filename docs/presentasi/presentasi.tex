@@ -18,7 +18,7 @@
   \node[navy,anchor=north east,align=right,inner sep=0,font=\fontsize{18}{22}\selectfont\bfseries] (jdl) at ([xshift=-9mm,yshift=-9mm]current page.north east)
     {Akselerasi Pipeline RAG pada\\Asisten Informasi Akademik UGM\\menggunakan OpenMP dan CUDA};
   \node[navy,anchor=north east,align=right,inner sep=0,font=\small] (sub) at ([yshift=-3mm]jdl.south east)
-    {Tugas akhir mata kuliah High Performance Computing};
+    {Tugas akhir mata kuliah High Performance Computing\\[.6mm]\href{https://github.com/GreyCoatedCat/SIA_UGM}{\texttt{\footnotesize github.com/GreyCoatedCat/SIA\_UGM}}};
   \node[navy,anchor=north east,inner sep=0,font=\small] at ([yshift=-5mm]sub.south east)
     {\renewcommand{\arraystretch}{1.12}\begin{tabular}{@{}l@{\hspace{6mm}}r@{}}
       Erdizah Ghodi Al Haidar & 24/537670/PA/22787\\
@@ -225,6 +225,7 @@ Chatbot yang menjawab pertanyaan akademik UGM, \textbf{hanya dari dokumen resmi}
 \item \textbf{Ketepatan pencarian tetap sama} di \rcN{} pertanyaan uji, hanya lebih cepat.
 \item \textbf{Yang masih lambat:} AI menyusun jawaban, karena memori GPU hanya 8 GB.
 \end{itemize}
+\vspace{1mm}{\small\textbf{Kode dan data:} \href{https://github.com/GreyCoatedCat/SIA_UGM}{\texttt{github.com/GreyCoatedCat/SIA\_UGM}}}
 \sumber{Pencarian per detik: 1 juta potongan, 100 pengguna. \textsuperscript{*}p95, 50 pengguna, dihitung dari run median (rata-rata 3 run: \pLx×, terangkat satu run yang menyimpang). AI: total seluruh pengguna, program yang sama, 50 pengguna. Isi jawaban AI belum dievaluasi. Diukur \tglUkur.}
 \end{frame}
 \end{document}
