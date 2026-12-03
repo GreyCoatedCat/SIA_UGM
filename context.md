@@ -70,6 +70,7 @@ online  : pertanyaan -> embed -> vektor top-50 + BM25 top-50 -> RRF (k=60) -> 20
 | `tests/` | pytest; penanda `gpu` dan `slow` |
 | `docs/isian_proposal.md` | Usulan isian bagian merah proposal |
 | `docs/presentasi/` | Presentasi Beamer 9 halaman untuk audiens umum (`presentasi.tex`, tema UGM); rincian mekanisme ada di `presentasi_lengkap.tex` (32 halaman). `buat.sh` membangkitkan angka dan grafik dari `results/` lalu PDF |
+| `docs/paper/` | Paper IEEE Conference (`paper.tex`, Bahasa Indonesia, 7 halaman). `buat.sh` membangkitkan angka/tabel/grafik dari `results/` lalu PDF; `IEEEtran.cls` disertakan |
 
 Semua parameter ada di `config.yaml`. Override lokal: `config.local.yaml` (tidak di-commit).
 

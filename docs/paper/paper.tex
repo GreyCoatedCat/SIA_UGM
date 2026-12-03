@@ -1,0 +1,432 @@
+% Paper tugas akhir HPC (template IEEE Conference). Kompilasi: bash buat.sh
+% Semua angka hasil ukur (\namaMakro) dibangkitkan dari ../../results/ oleh buat_data.py.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{icomma}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds,decorations.pathreplacing}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Akselerasi Pipeline Retrieval-Augmented Generation pada Asisten Informasi Akademik UGM Menggunakan OpenMP dan CUDA},pdfauthor={Erdizah Ghodi Al Haidar, Fahmi Abdillah Zain, Ravif Gayuh Wicaksono, Nicholas Lim}}
+\input{angka.tex}
+% \input biasa tidak boleh langsung diikuti \bottomrule di dalam tabular
+\makeatletter\newcommand{\tabin}[1]{\@@input #1 }\makeatother
+
+% Bahasa Indonesia untuk label bawaan kelas
+\renewcommand{\abstractname}{Abstrak}
+\renewcommand{\IEEEkeywordsname}{Kata kunci}
+\renewcommand{\figurename}{Gambar}
+\renewcommand{\tablename}{Tabel}
+\renewcommand{\refname}{Referensi}
+\hyphenation{pe-ngu-ji-an pe-ngu-kur-an op-ti-ma-si op-ti-mi-zed pe-nye-ba-ran per-min-ta-an pe-ngguna pe-ng-gu-na
+  ke-ce-pat-an pa-ra-lel-is-me re-trie-val em-bed-ding a-ka-de-mik do-ku-men ber-sa-ma-an ber-ja-lan
+  me-mang-kas meng-gu-na-kan di-ban-ding-kan se-be-lum se-su-dah ba-se-line sin-te-tis}
+
+\definecolor{cBase}{HTML}{2A78D6}\definecolor{cOpt}{HTML}{EB6834}\definecolor{cRef}{HTML}{1BAF7A}
+\definecolor{cpuT}{HTML}{DCE9F8}\definecolor{gpuT}{HTML}{D8F1E6}\definecolor{garis}{HTML}{9AA7B1}
+\tikzset{kotak/.style={draw=garis,fill=white,rounded corners=.5mm,align=center,inner sep=1.1mm,font=\scriptsize},
+  cpu/.style={kotak,fill=cpuT},gpu/.style={kotak,fill=gpuT},
+  panah/.style={-{Latex[length=1.5mm]},line width=.45pt}}
+
+\begin{document}
+
+\title{Akselerasi Pipeline Retrieval-Augmented Generation pada Asisten Informasi Akademik UGM Menggunakan OpenMP dan CUDA}
+
+\author{
+\IEEEauthorblockN{Erdizah Ghodi Al Haidar}
+\IEEEauthorblockA{\textit{Fakultas MIPA}\\
+\textit{Universitas Gadjah Mada}\\
+Yogyakarta, Indonesia\\
+NIM 24/537670/PA/22787}
+\and
+\IEEEauthorblockN{Fahmi Abdillah Zain}
+\IEEEauthorblockA{\textit{Fakultas MIPA}\\
+\textit{Universitas Gadjah Mada}\\
+Yogyakarta, Indonesia\\
+NIM 24/539422/PA/22904}
+\and
+\IEEEauthorblockN{Ravif Gayuh Wicaksono}
+\IEEEauthorblockA{\textit{Fakultas MIPA}\\
+\textit{Universitas Gadjah Mada}\\
+Yogyakarta, Indonesia\\
+NIM 24/540583/PA/22953}
+\and
+\IEEEauthorblockN{Nicholas Lim}
+\IEEEauthorblockA{\textit{Fakultas MIPA}\\
+\textit{Universitas Gadjah Mada}\\
+Yogyakarta, Indonesia\\
+NIM 24/543264/PA/23075}
+}
+
+\maketitle
+
+\begin{abstract}
+Asisten informasi akademik berbasis retrieval-augmented generation (RAG) harus mencari potongan dokumen resmi yang relevan, mengurutkannya ulang, lalu menyusun jawaban dengan model bahasa besar, sering kali untuk banyak pengguna sekaligus pada perangkat yang terbatas. Paper ini menyajikan asisten RAG lokal untuk dokumen akademik Universitas Gadjah Mada yang hanya menjawab dari dokumen resmi, beserta optimasinya yang diturunkan dari profil waktu per tahap. Optimasi tersebut meliputi kernel CUDA untuk pencarian vektor dengan seleksi top-k berbasis radix, BM25 paralel dengan OpenMP, inferensi FP16 untuk reranker dan embedding, dynamic batching dengan tumpang-tindih CPU dan GPU, continuous batching pada server model bahasa, serta pembangunan indeks paralel. Kedua mode, baseline dan teroptimasi, berjalan dalam aplikasi yang sama pada satu laptop dengan GPU 8 GB dan diukur dengan protokol uji beban yang sama. Pada korpus sintetis satu juta potongan teks, throughput retrieval naik \qLx{} kali pada 100 pengguna dan pencarian vektor menjadi \lXVek{} kali lebih cepat. Throughput token sistem end-to-end naik \tXser{} kali pada runtime yang sama, dan waktu pembangunan indeks turun \bdaX{} hingga \bdbX{} kali, sementara Recall@k dan MRR tidak berubah. Kami juga melaporkan variasi antar-sesi pengukuran yang sempat membesar-besarkan sebagian rasio percepatan.
+\end{abstract}
+
+\begin{IEEEkeywords}
+retrieval-augmented generation, CUDA, OpenMP, seleksi top-k, dynamic batching, continuous batching, komputasi kinerja tinggi
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Pendahuluan}
+
+Informasi akademik seperti syarat cuti, keringanan UKT, batas SKS, dan kalender akademik tersebar di peraturan rektor, buku panduan, dan pengumuman yang panjang. Model bahasa besar (LLM) dapat menjawab pertanyaan dalam bahasa alami, tetapi tanpa sumber yang jelas jawabannya sulit dipercaya. Retrieval-augmented generation (RAG)~\cite{lewis2020rag} mengatasi hal ini dengan mencari potongan dokumen yang relevan terlebih dahulu, lalu meminta LLM menyusun jawaban hanya dari potongan tersebut.
+
+Pipeline RAG terdiri atas beberapa tahap yang karakter komputasinya berbeda: pencarian vektor padat yang memory-bound, pencarian leksikal BM25 yang berupa akumulasi indeks sparse, reranking dengan cross-encoder yang compute-bound, dan generasi token LLM yang dibatasi bandwidth memori dan kapasitas VRAM. Ketika korpus membesar dan banyak pengguna bertanya bersamaan, tahap yang semula murah dapat menjadi bottleneck. Kendala ini makin terasa ketika seluruh sistem harus berjalan pada satu laptop dengan GPU 8 GB.
+
+Paper ini melaporkan perancangan, optimasi, dan evaluasi asisten RAG lokal untuk dokumen akademik Universitas Gadjah Mada (UGM). Kontribusinya adalah sebagai berikut.
+\begin{itemize}
+\item Asisten RAG lokal dengan dua mode, baseline dan teroptimasi, yang identik secara fungsi dan dapat dialihkan dalam aplikasi yang sama, sehingga perbandingan kinerja dilakukan pada data, model, dan protokol yang sama.
+\item Analisis bottleneck per tahap yang menunjukkan bahwa tahap dominan berubah menurut ukuran korpus dan tingkat beban.
+\item Kernel CUDA untuk similarity multi-kueri dengan seleksi top-k berbasis radix, serta BM25 paralel dengan OpenMP tanpa operasi atomik.
+\item Optimasi tingkat sistem: FP16, dynamic batching, tumpang-tindih CPU--GPU, continuous batching LLM, dan pembangunan indeks paralel.
+\item Evaluasi dengan uji beban, ablation, micro-benchmark kernel, dan uji kualitas retrieval, termasuk analisis variasi antar-sesi pengukuran.
+\end{itemize}
+
+% =====================================================================
+\section{Tinjauan Pustaka}
+
+\textit{Retrieval hibrida.} RAG~\cite{lewis2020rag} menggabungkan retriever dengan generator. Retriever padat seperti DPR~\cite{karpukhin2020dpr} dan E5~\cite{wang2022e5,wang2024me5} menangkap kemiripan makna, sedangkan BM25~\cite{robertson2009bm25} menangkap kecocokan istilah. Keduanya dapat digabung dengan reciprocal rank fusion (RRF)~\cite{cormack2009rrf}, lalu diurutkan ulang dengan cross-encoder~\cite{nogueira2019passage}. Penelitian ini memakai cross-encoder multibahasa hasil latih mMARCO~\cite{bonifacio2021mmarco} dengan arsitektur MiniLMv2~\cite{wang2021minilmv2}.
+
+\textit{Pencarian vektor dan top-k pada GPU.} FAISS~\cite{johnson2021faiss} menunjukkan bahwa pencarian kemiripan pada GPU dibatasi bandwidth memori dan bahwa seleksi top-k merupakan bagian yang menentukan. Alabi dkk.~\cite{alabi2012kselect} membandingkan algoritma seleksi-$k$ pada GPU dan menunjukkan keunggulan pendekatan berbasis radix dan bucket dibanding pengurutan penuh. Kernel pada penelitian ini memakai prinsip tersebut dalam skala yang lebih sederhana, yaitu brute-force eksak dengan seleksi radix empat putaran.
+
+\textit{Penyajian LLM.} Orca~\cite{yu2022orca} memperkenalkan penjadwalan tingkat iterasi (continuous batching), sehingga permintaan baru dapat bergabung tanpa menunggu batch selesai. vLLM~\cite{kwon2023vllm} menambahkan manajemen memori KV cache berbasis halaman, dan FlashAttention~\cite{dao2022flash} mengurangi akses memori pada perhitungan attention. Karena keterbatasan VRAM, penelitian ini memakai llama.cpp~\cite{llamacpp}, yang menyediakan continuous batching untuk model terkuantisasi.
+
+\textit{Paralelisme dan presisi.} CUDA~\cite{nickolls2008cuda} dan OpenMP~\cite{dagum1998openmp} masing-masing menjadi model pemrograman GPU dan CPU memori bersama. Presisi campuran~\cite{micikevicius2018mixed} memungkinkan perkalian matriks pada FP16 dengan akumulasi FP32. Hukum Amdahl~\cite{amdahl1967} dipakai untuk menalar batas percepatan, dan latensi persentil tinggi dipakai sebagai metrik karena ekor latensi menentukan pengalaman pengguna~\cite{dean2013tail}.
+
+% =====================================================================
+\section{Sistem dan Baseline}
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[node distance=4.4mm and 3.6mm]
+\node[font=\scriptsize\bfseries,anchor=west] at (0,0.05){Fase offline};
+\node[kotak,anchor=west](d) at (0,-.6){Dokumen resmi\\PDF/HTML};
+\node[cpu,right=of d](p){Parsing +\\cleaning};
+\node[cpu,right=of p](c){Chunk 180 kata\\+ judul bagian};
+\node[gpu,right=of c](e){Embedding\\E5, 384 dim};
+\node[kotak,right=of e,fill=black!8](i){Indeks vektor\\+ indeks BM25};
+\foreach \a/\b in {d/p,p/c,c/e,e/i}\draw[panah](\a)--(\b);
+\node[font=\scriptsize\bfseries,anchor=west] at (0,-1.45){Fase online (per pertanyaan)};
+\node[kotak,anchor=west](q) at (0,-2.45){Pertanyaan};
+\node[gpu,right=of q](eq){Embed\\kueri};
+\node[gpu,above right=-1.6mm and 5mm of eq](v){Vektor\\top-50 (CUDA)};
+\node[cpu,below right=-1.6mm and 5mm of eq](b){BM25 top-50\\(OpenMP)};
+\node[cpu,right=12mm of eq,xshift=11mm](r){RRF\\20 kandidat};
+\node[gpu,right=of r](rr){Rerank\\cross-encoder};
+\node[kotak,right=of rr,draw=cOpt](th){Ambang\\relevansi};
+\node[gpu,right=of th](l){LLM\\9B, Q4};
+\node[kotak,right=of l,fill=black!8](a){Jawaban\\+ sitasi};
+\draw[panah](q)--(eq);\draw[panah](eq)--(v);\draw[panah](eq)--(b);\draw[panah](v)--(r);\draw[panah](b)--(r);
+\foreach \x/\y in {r/rr,rr/th,th/l,l/a}\draw[panah](\x)--(\y);
+\node[font=\scriptsize,below=2.6mm of th,align=center](no){tidak lolos: tolak,\\LLM tidak dipanggil};
+\draw[panah,cOpt](th)--(no);
+\draw[fill=cpuT,draw=garis](11.5,-.75)rectangle++(.26,.18);\node[font=\scriptsize,anchor=west]at(11.8,-.66){CPU};
+\draw[fill=gpuT,draw=garis](12.6,-.75)rectangle++(.26,.18);\node[font=\scriptsize,anchor=west]at(12.9,-.66){GPU (mode teroptimasi)};
+\end{tikzpicture}
+\caption{Arsitektur pipeline. Warna menunjukkan perangkat yang mengerjakan tiap tahap pada mode teroptimasi; pada baseline, pencarian vektor juga berjalan di CPU.}
+\label{fig:arsitektur}
+\end{figure*}
+
+\subsection{Pipeline dan Knowledge Base}
+
+Gambar~\ref{fig:arsitektur} menunjukkan alur sistem. Pada fase offline, dokumen PDF dan HTML diekstrak, dibersihkan, lalu dipecah menjadi potongan 180 kata dengan tumpang-tindih 40 kata. Setiap potongan membawa judul bagian yang diwarisi dari struktur dokumen, misalnya bab dan pasal. Setiap potongan diubah menjadi vektor 384 dimensi oleh model multilingual-e5-small~\cite{wang2024me5} yang dinormalisasi L2, sehingga kemiripan kosinus sama dengan hasil kali titik
+\begin{equation}
+s_i = \mathbf{e}_i^{\top}\mathbf{q}, \qquad i = 1,\dots,N,
+\label{eq:skor}
+\end{equation}
+dengan $\mathbf{e}_i$ vektor potongan ke-$i$ dan $\mathbf{q}$ vektor kueri. Indeks BM25 disimpan sebagai matriks sparse berformat CSC (\textit{compressed sparse column}) berisi bobot $w_{d,t}$ per pasangan dokumen dan istilah, dengan $k_1 = 1{,}5$ dan $b = 0{,}75$, sehingga skor dokumen $d$ untuk kueri $Q$ adalah $\sum_{t \in Q} w_{d,t}$.
+
+Pada fase online, 50 kandidat dari pencarian vektor dan 50 dari BM25 digabung dengan RRF~\cite{cormack2009rrf},
+\begin{equation}
+\mathrm{RRF}(d) = \sum_{r} \frac{1}{k + \mathrm{rank}_r(d)}, \qquad k = 60,
+\end{equation}
+lalu 20 kandidat teratas dinilai cross-encoder. Kandidat dengan probabilitas relevansi di bawah 0,10 dibuang. Bila tidak ada yang lolos, LLM tidak dipanggil dan sistem membalas dengan penolakan baku. Lima potongan teratas diberikan kepada LLM Qwen3.5 9B (kuantisasi Q4\_K\_M) dengan instruksi menjawab hanya dari konteks dan memberi sitasi untuk setiap fakta.
+
+Knowledge base resmi berisi 15 dokumen akademik UGM (\nUgm{} potongan). Untuk uji skalabilitas, digunakan korpus sintetis berisi \nS{} potongan (embedding asli, untuk uji kualitas) dan \nL{} potongan. Vektor korpus sintetis terbesar dibangkitkan secara acak, sehingga korpus ini sah untuk mengukur latensi tetapi tidak untuk menilai relevansi. Kosakatanya pun hanya \vocL{} kata, sehingga posting list BM25 sangat panjang (\nnzL{} juta entri).
+
+\subsection{Mode Baseline}
+
+Mode baseline merupakan implementasi acuan yang sederhana dan sekuensial: pencarian vektor brute-force dengan NumPy satu thread, BM25 dengan SciPy, model PyTorch FP32 dengan embedding satu potongan per forward pass, satu permintaan retrieval dan satu permintaan LLM per waktu, serta parsing dokumen oleh satu proses. Kedua mode memakai model, indeks, ambang, dan prompt yang sama. Perbedaan konfigurasinya dirangkum pada Tabel~\ref{tab:konfig}.
+
+\begin{table}[!t]
+\caption{Konfigurasi Mode Baseline dan Teroptimasi}
+\label{tab:konfig}
+\centering\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}p{19mm}p{24mm}p{38mm}@{}}
+\toprule
+\textbf{Tahap} & \textbf{Baseline} & \textbf{Teroptimasi}\\\midrule
+Pencarian vektor & NumPy, 1 thread & kernel CUDA, matriks FP16\\
+BM25 & SciPy, sekuensial & C++ dengan OpenMP, 8 thread\\
+Embedding & FP32, batch 1 & FP16, batch 64, tokenisasi tumpang-tindih\\
+Rerank & FP32 & FP16, batch 64, diurutkan menurut panjang\\
+Permintaan & 1 per waktu & dynamic batching (maks.\ 16) + tumpang-tindih CPU--GPU\\
+LLM & 1 permintaan & continuous batching, 4 slot\\
+Build indeks & 1 proses & 8 proses, penjadwalan LPT\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Platform dan Metodologi Pengukuran}
+
+Seluruh sistem berjalan pada satu laptop: GPU NVIDIA RTX 5050 Laptop (8 GB, \gpuSm{} SM, compute capability 12.0), CPU Intel Core i5-13450HX (\cpuCore{} core: 6 performance core dan 4 efficient core, \cpuThr{} thread), dan RAM 16 GB. Perangkat lunaknya adalah Python 3.12, PyTorch 2.15, CUDA (nvcc 12.0, kode PTX compute\_90 yang dikompilasi JIT ke GPU), GCC 12, dan pybind11. LLM dilayani llama.cpp~\cite{llamacpp} melalui \texttt{llama-server} yang dibawa oleh Ollama, dengan berkas bobot GGUF yang sama.
+
+Uji beban memakai Locust dengan 1, 10, 50, dan 100 pengguna konkuren, \durRetr{} detik per titik untuk retrieval dan \durLlm{} detik untuk end-to-end, masing-masing \nUlang{} kali ulangan. Throughput dihitung sebagai jumlah permintaan selesai dibagi waktu dinding, sedangkan permintaan yang masih antre ketika waktu habis dicatat terpisah. Server mencatat waktu setiap tahap untuk setiap permintaan. Kedua mode diukur dalam satu sesi pada \tglUkur{} (\nRun{} run, \nGagal{} permintaan gagal). Selama uji retrieval, server LLM dimatikan agar VRAM dan bandwidth tidak dipakai bersama.
+
+% =====================================================================
+\section{Analisis Bottleneck}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{gambar/profil.pdf}
+\caption{Komposisi waktu retrieval baseline untuk satu pertanyaan (1 pengguna). Bottleneck berubah menurut ukuran korpus.}
+\label{fig:profil}
+\end{figure}
+
+Gambar~\ref{fig:profil} menunjukkan waktu baseline per tahap. Pada knowledge base resmi, rerank menyita \uPRr\% waktu retrieval, sedangkan pencarian vektor dan BM25 masing-masing di bawah 1~ms. Pada korpus $10^6$ potongan, pencarian vektor (\lPVek\%) dan BM25 (\lPBm\%) bersama-sama melampaui rerank (\lPRr\%). Untuk satu jawaban utuh, generasi LLM menyita \llmPct\% waktu, sehingga percepatan retrieval hampir tidak terasa per jawaban dan kapasitas end-to-end ditentukan oleh cara LLM dilayani.
+
+Pengamatan ini menentukan strategi optimasi. Menurut hukum Amdahl~\cite{amdahl1967}, bila hanya bagian $p$ dari waktu yang dipercepat sebesar $s$, percepatan totalnya adalah
+\begin{equation}
+S = \frac{1}{(1-p) + p/s}.
+\label{eq:amdahl}
+\end{equation}
+Pada korpus $10^6$, pencarian vektor dan BM25 hanya mencakup $p = \amP\%$ dari waktu satu permintaan dalam proses (ablation), sehingga meskipun keduanya dibuat tak hingga cepat, $S$ tidak melebihi \amMax{} kali. Rerank juga harus dioptimasi, dan pada knowledge base resmi justru hanya rerank yang berarti. Di bawah beban, persoalannya bergeser dari latensi ke antrean. Baseline melayani satu permintaan per waktu dan jenuh di sekitar \qUb{} kueri per detik, sehingga yang dibutuhkan adalah pemrosesan banyak permintaan sekaligus.
+
+% =====================================================================
+\section{Desain Optimasi}
+
+\subsection{Kernel CUDA untuk Similarity Multi-Kueri}
+
+Kernel menghitung \eqref{eq:skor} untuk $m \le 16$ kueri sekaligus (Gambar~\ref{fig:kernel}). Matriks embedding $N \times 384$ disimpan di VRAM dalam FP16. Setiap blok berisi 256 thread atau delapan warp, dan \textbf{satu warp menangani satu baris}. Ke-32 lane membaca pasangan elemen FP16 (\texttt{half2}) yang berurutan, sehingga satu putaran membaca 128 byte yang bersebelahan (\textit{coalesced}). Satu baris selesai dalam enam putaran. Semua kueri dimuat sekali ke shared memory blok. Setiap lane menyimpan 16 akumulator FP32 di register dan memakai instruksi FMA, lalu hasil ke-32 lane dijumlahkan dengan reduksi \textit{warp shuffle} lima langkah tanpa menulis ke memori global. Grid dibatasi 16 blok per SM, dan setiap warp melompat sejauh jumlah warp dalam grid ke baris berikutnya.
+
+Rancangan ini menargetkan dua hal. Pertama, karena kernel memory-bound, setiap elemen matriks yang telah dibaca dipakai oleh semua $m$ kueri dalam batch. Kedua, penyimpanan FP16 memangkas kebutuhan VRAM matriks $10^6$ vektor dari \memFpD{} MiB menjadi \memFp{} MiB. Akumulasi tetap FP32 agar penjumlahan 384 suku tidak kehilangan presisi.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[x=1mm,y=1mm,every node/.append style={font=\footnotesize}]
+\node[anchor=south west,inner sep=0] at (11,1){Matriks $N\times 384$ (FP16) di VRAM};
+\foreach \r/\sh in {0/34,1/14,2/34,3/14}{\fill[cRef!\sh](12,{-\r*3.6})rectangle++(34,-3);\node[anchor=east,inner sep=.4mm] at (11.6,{-\r*3.6-1.5}){warp \r};}
+\node at (29,-15.6){$\vdots$};
+\draw[decorate,decoration={brace,amplitude=1mm}](47,0)--(47,-13.8) node[midway,right=1.3mm,align=left,inner sep=0]{8 warp\\= 1 blok};
+\node[kotak,anchor=west,text width=23mm,font=\footnotesize] (sm) at (61,-1.4){kueri $q_1,\dots,q_m$ di shared memory};
+\node[kotak,anchor=west,text width=23mm,font=\footnotesize] (rd) at (61,-12.6){FMA FP32 + reduksi warp shuffle};
+\draw[panah](sm)--(rd);
+\begin{scope}[yshift=-24mm]
+\node[anchor=west,inner sep=0] at (0,0){Seleksi top-$k$: 4 putaran $\times$ 8 bit};
+\foreach \h/\f/\b [count=\i from 0] in {2/18/255,3.5/18/254,5/70/253,9/18/252,6/18/251}{\fill[cBase!\f](3+\i*7,-15)rectangle++(5.4,\h);\node[font=\scriptsize,anchor=north,inner sep=.6mm] at (5.7+\i*7,-15){\b};}
+\draw[panah](3,-20.3)--(38,-20.3);\node[font=\scriptsize,anchor=north] at (20.5,-20.6){arah pemindaian bin};
+\node[align=left,anchor=west,text width=40mm,inner sep=0] at (43,-9){histogram 256 bin per kueri; pindai sampai jumlah kumulatif $\ge k$; bin itu (gelap) mengunci 8 bit kunci ke-$k$};
+\end{scope}
+\end{tikzpicture}
+\caption{Pemetaan kernel similarity (atas) dan seleksi top-$k$ berbasis radix (bawah).}
+\label{fig:kernel}
+\end{figure}
+
+\subsection{Seleksi Top-k Berbasis Radix}
+
+Mengurutkan $N$ skor untuk mengambil $k = 50$ teratas memboroskan kerja. Setiap skor FP32 dipetakan ke kunci 32-bit tak bertanda yang urutannya sama dengan urutan float (bit tanda dibalik untuk bilangan positif, seluruh bit dibalik untuk bilangan negatif). Nilai ke-$k$ kemudian ditentukan dalam empat putaran, masing-masing 8 bit dari bit teratas. Pada setiap putaran, kernel membangun histogram 256 bin dari kunci yang awalannya cocok dengan awalan yang sudah terkunci. Histogram dikumpulkan di shared memory tiap blok, lalu digabung dengan \texttt{atomicAdd}. Satu thread per kueri memindai bin dari yang terbesar hingga jumlah kumulatif mencapai sisa $k$, lalu mengunci digit tersebut. Setelah empat putaran, kunci elemen ke-$k$ diketahui secara eksak. Kernel \textit{gather} kemudian menyalin semua elemen dengan kunci lebih besar, ditambah sejumlah elemen berkunci sama yang masih dibutuhkan. Kerjanya $O(N)$ dengan jumlah putaran tetap, dan CPU hanya mengurutkan $k$ hasil akhir dengan pemecah seri berdasarkan indeks agar hasilnya deterministik.
+
+Modul C++ dikompilasi sebagai ekstensi Python melalui pybind11 dan melepas \textit{global interpreter lock} (GIL) selama kernel berjalan. Jalur kegagalan alokasi juga ditangani. Ketika VRAM penuh, status galat CUDA dibersihkan, memori yang sudah dialokasikan dilepas, dan kapasitas buffer dinolkan sebelum dialokasikan ulang. Tanpa perbaikan ini, satu kegagalan alokasi merusak pencarian berikutnya pada thread yang sama dan membocorkan sekitar 75~MiB VRAM. Ketiga skenario tersebut kini dijaga oleh uji otomatis.
+
+\subsection{BM25 Paralel dengan OpenMP}
+
+Skor BM25 diperoleh dengan mengakumulasi posting list setiap istilah kueri ke larik skor dokumen. Rentang dokumen $[0, N)$ dibagi menjadi $4P$ segmen untuk $P$ thread yang dijadwalkan secara dinamis (\texttt{schedule(dynamic,1)}), agar core yang lebih cepat mengambil lebih banyak segmen pada CPU hibrida. Karena posting list terurut menurut nomor dokumen, batas setiap segmen ditemukan dengan pencarian biner. Setiap thread hanya menulis ke rentang larik skor miliknya sendiri, sehingga tidak diperlukan operasi atomik maupun kunci. Setiap segmen menghasilkan top-$k$ lokal dengan \texttt{nth\_element}, mengembalikan akumulatornya ke nol, lalu hasil semua segmen digabung secara serial.
+
+\subsection{FP16 untuk Reranker dan Embedding}
+
+Reranker dan embedder dijalankan dengan \textit{autocast} FP16~\cite{micikevicius2018mixed}: bobot tetap satu salinan FP32 di VRAM dan dikonversi saat dipakai, sehingga tidak ada salinan kedua yang bersaing dengan LLM. Perkalian matriks dan attention berjalan di tensor core, sedangkan layer normalization, pooling, dan skor akhir tetap FP32. Pasangan kueri dan kandidat diurutkan menurut panjang sebelum dibentuk batch, agar padding minimal. Pada pembangunan indeks, tokenisasi batch berikutnya dikerjakan thread produsen di pinned memory, tumpang-tindih dengan forward pass batch sekarang di GPU.
+
+\subsection{Dynamic Batching dan Tumpang-Tindih CPU--GPU}
+
+Permintaan retrieval yang konkuren masuk ke antrean FIFO. Satu thread eksekutor mengambil semua permintaan yang menunggu (maksimum 16, koleksi yang sama) begitu ia bebas, tanpa jendela tunggu buatan. Pada beban rendah, permintaan langsung diproses sendiri. Pada beban tinggi, batch terbentuk dari permintaan yang menumpuk selama batch sebelumnya berjalan. Satu batch dikerjakan dengan satu forward pass embedding, satu peluncuran kernel vektor, dan satu rerank gabungan. Pencarian BM25 di CPU dan pencarian vektor di GPU tidak saling bergantung, sehingga keduanya dijalankan bersamaan: BM25 dikirim ke thread CPU sebelum kernel diluncurkan, dan biaya tahap ini menjadi maksimum, bukan jumlah, dari keduanya.
+
+\subsection{Continuous Batching pada Server LLM}
+
+Ollama menolak permintaan paralel untuk arsitektur model yang dipakai, dan menyisihkan sekitar 1,3~GB VRAM untuk vision projector yang tidak digunakan. Oleh karena itu, model dilayani dengan \texttt{llama-server} memakai berkas bobot yang sama, dengan empat slot continuous batching~\cite{yu2022orca}, flash attention~\cite{dao2022flash}, KV cache 8-bit, dan tanpa projector. Setiap langkah decode membaca seluruh bobot model, sehingga dengan empat slot satu kali pembacaan menghasilkan empat token. Slot yang selesai langsung diisi permintaan berikutnya. Mode baseline memakai server yang sama dengan satu permintaan per waktu, karena VRAM 8 GB tidak cukup untuk dua salinan model. Perbandingan dengan Ollama bawaan dilaporkan terpisah.
+
+\subsection{Pembangunan Indeks Paralel}
+
+Parser PDF dan HTML adalah pustaka Python yang tertahan GIL, sehingga parsing diparalelkan dengan delapan proses alih-alih thread. Tugas diurutkan dari yang terbesar (\textit{longest processing time first}, LPT), dan PDF yang tebal dipecah per 32 halaman. Tanpa pemecahan, satu buku 563 halaman menentukan waktu selesai sementara proses lain menganggur.
+
+% =====================================================================
+\section{Hasil dan Pembahasan}
+
+\subsection{Kernel CUDA}
+
+\begin{table}[!t]
+\caption{Micro-Benchmark Kernel CUDA Top-$k$ ($d = 384$, $k = 50$)}
+\label{tab:kernel}
+\centering\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+& & \multicolumn{3}{c}{\textbf{1 kueri}} & \multicolumn{2}{c}{\textbf{16 kueri}}\\\cmidrule(lr){3-5}\cmidrule(l){6-7}
+$N$ & Matriks & ms/kueri & GB/s & vs NumPy & ms/kueri & vs NumPy\\\midrule
+\tabin{tabel/kernel.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tabel~\ref{tab:kernel} merangkum micro-benchmark kernel terhadap NumPy satu thread. Kernel FP32 mencapai \bwFpE{} GB/s pada $10^5$ vektor, setara dengan bandwidth salin memori GPU yang terukur (\bwCopy{} GB/s), yang mengonfirmasi bahwa kernel ini memory-bound. Karena itu, batching sangat efektif: dengan 16 kueri, waktu per kueri pada $10^6$ vektor turun dari \kOne{} ms menjadi \kSix{} ms (\kX{} kali). Seleksi top-$k$ hanya memakan \kSel{} ms dari \kScore{} ms waktu similarity. Penyimpanan FP16 hanya \kFpX{} kali lebih cepat daripada FP32 pada $10^6$ vektor (\bwHalf{} lawan \bwFull{} GB/s), karena setiap lane baru membaca 4 byte per instruksi. Pembacaan 8 hingga 16 byte per lane merupakan peluang optimasi berikutnya. Manfaat utama FP16 di sini adalah penghematan VRAM.
+
+\subsection{Skalabilitas OpenMP}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{gambar/omp.pdf}
+\caption{Strong scaling BM25 OpenMP pada $10^6$ dokumen (\omPost{} juta posting). Angka dalam kurung adalah efisiensi paralel.}
+\label{fig:omp}
+\end{figure}
+
+Gambar~\ref{fig:omp} menunjukkan strong scaling BM25. Speedup mencapai \omDelapan{} kali pada 8 thread (efisiensi \omEDelapan\%) dan \omEnam{} kali pada 16 thread (\omEEnam\%). Kurva melandai karena tiga hal: akumulasi skor memory-bound sehingga semua thread berbagi bandwidth RAM yang sama, CPU bersifat hibrida dengan 16 thread yang sebagian berbagi core melalui hyper-threading, dan penggabungan top-$k$ akhir dikerjakan secara serial. Perlu dicatat bahwa perpindahan dari SciPy ke C++ satu thread saja sudah memberi \omOneX{} kali (\omSci{} menjadi \omOne{} ms), sehingga percepatan BM25 terhadap baseline merupakan gabungan efek implementasi dan paralelisme.
+
+\subsection{Ablation dan Hukum Amdahl}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{gambar/ablasi.pdf}
+\caption{Ablation kumulatif pada korpus $10^6$ potongan, diukur dalam proses tanpa HTTP. Throughput jenuh diukur dengan \ablUsers{} klien tanpa jeda.}
+\label{fig:ablasi}
+\end{figure}
+
+Gambar~\ref{fig:ablasi} menambahkan optimasi satu per satu. Kernel CUDA dan OpenMP mempercepat pencarian vektor \sVek{} kali dan BM25 \sBm{} kali, tetapi latensi total baru turun \amGot{} kali, mendekati batas Amdahl \amMax{} kali dari~\eqref{eq:amdahl}. FP16 pada rerank membuka sisanya dan membawa percepatan menjadi \amFp{} kali. Dynamic batching sedikit menaikkan latensi satu permintaan (\abTD{} menjadi \abTE{} ms), tetapi menaikkan throughput jenuh \batQ\% karena satu pembacaan matriks di GPU dipakai banyak kueri. Pada knowledge base resmi, FP16 menjadi satu-satunya optimasi yang berarti (\fpU{} kali). Batching tidak menambah throughput di sana (\batQu\%), karena rerank sudah compute-bound. Setelah semua optimasi, rerank masih menyita \amRafter\% waktu. Pada profil GPU satu batch 16 kueri, rerank mengambil \profRr\% waktu dinding, sedangkan kernel similarity hanya \profSim\% waktu GPU. Bottleneck berikutnya dengan demikian adalah rerank.
+
+\subsection{Retrieval di Bawah Beban}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{gambar/beban.pdf}
+\caption{Throughput dan latensi p95 retrieval terhadap jumlah pengguna konkuren (rata-rata \nUlang{} ulangan, sumbu horizontal logaritmik).}
+\label{fig:beban}
+\end{figure*}
+
+Gambar~\ref{fig:beban} dan Tabel~\ref{tab:hasil} merangkum uji beban retrieval. Pada korpus $10^6$, throughput baseline jenuh di sekitar 5 kueri per detik, sedangkan mode teroptimasi mencapai \qLo{} kueri per detik pada 100 pengguna (\qLx{} kali). Latensi p95 membaik \pLxMin{} hingga \pLxMax{} kali, tergantung jumlah pengguna. Pada 50 pengguna, rasio rata-ratanya \pLx{} kali, tetapi satu dari tiga run baseline menyimpang (\pRunA{} s, sedangkan dua lainnya \pRunB{} dan \pRunC{} s). Dengan run median, rasionya \pLxMed{} kali, sehingga angka ini sebaiknya dibaca sebagai rentang. Pada knowledge base resmi, throughput naik \qUx{} kali dan latensi satu pengguna turun dari \mUb{} menjadi \mUo{} ms. Percepatan di sana hampir seluruhnya berasal dari FP16 pada rerank.
+
+\begin{table}[!t]
+\caption{Ringkasan Sebelum dan Sesudah Optimasi}
+\label{tab:hasil}
+\centering\footnotesize
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+\textbf{Ukuran} & \textbf{Baseline} & \textbf{Teroptim.} & \textbf{Rasio}\\\midrule
+Throughput $10^6$, 100 peng.\ (QPS) & \qLb & \qLo & \qLx$\times$\\
+p95 $10^6$, 50 peng.\ (s) & \pLb & \pLo & \pLx$\times$\\
+Pencarian vektor, $10^6$ (ms) & \lBVek & \lOVek & \lXVek$\times$\\
+BM25, $10^6$ (ms) & \lBBm & \lOBm & \lXBm$\times$\\
+Rerank, $10^6$ (ms) & \lBRr & \lORr & \lXRr$\times$\\
+Throughput KB resmi, 50 peng.\ (QPS) & \qUb & \qUo & \qUx$\times$\\
+p50 KB resmi, 1 peng.\ (ms) & \mUb & \mUo & \mUx$\times$\\
+Token/s sistem, 50 peng.\textsuperscript{a} & \tSer & \tOpt & \tXser$\times$\\
+Build, 14 dokumen resmi (s) & \bdaB & \bdaO & \bdaX$\times$\\
+Build, 1.000 PDF sintetis (s) & \bdbB & \bdbO & \bdbX$\times$\\\bottomrule
+\multicolumn{4}{@{}p{\columnwidth}@{}}{\scriptsize\textsuperscript{a}Runtime LLM yang sama (llama-server). Waktu per tahap diukur pada 1 pengguna melalui HTTP; peng.\ = pengguna.}
+\end{tabular*}
+\end{table}
+
+\subsection{End-to-End dengan LLM}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{gambar/token.pdf}
+\caption{Throughput token jawaban seluruh sistem. Garis Ollama bawaan diukur pada sesi terpisah (20 November 2026).}
+\label{fig:token}
+\end{figure}
+
+\begin{table}[!t]
+\caption{End-to-End dengan LLM pada Knowledge Base Resmi}
+\label{tab:e2e}
+\centering\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{\textbf{Token/s (sistem)}} & \multicolumn{3}{c}{\textbf{TTFT p50 (s)}}\\\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Peng. & Ollama & Serial & 4 slot & Ollama & Serial & 4 slot\\\midrule
+\tabin{tabel/e2e.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Panjang jawaban berbeda antar-runtime karena parameter sampling bawaannya berbeda: median \ansRef{} token pada Ollama bawaan, \ansSer{} pada llama-server serial, dan \ansOpt{} pada mode teroptimasi. Karena itu, kami memakai throughput token sistem sebagai metrik utama, alih-alih jumlah jawaban per detik (Gambar~\ref{fig:token}, Tabel~\ref{tab:e2e}). Berpindah runtime dari Ollama bawaan ke llama-server memberi sekitar \tXrt{} kali, dan continuous batching empat slot menambah \tXser{} kali pada runtime yang sama (\tSer{} menjadi \tOpt{} token/s pada 50 pengguna). Waktu hingga token pertama (TTFT) pada 100 pengguna turun dari \ttHs{} menjadi \ttHo{} detik dibanding serial.
+
+Hasil ini tidak boleh dibaca sebagai jawaban yang menjadi lebih cepat. TTFT satu pengguna tidak membaik (\ttOne{} detik pada Ollama, \ttOneO{} detik pada mode teroptimasi). Pada 10 pengguna atau lebih, median waktu satu jawaban tetap \eLo{} hingga \eHi{} detik, karena VRAM 8 GB hanya memuat satu model dengan empat slot. Kapasitas sistem naik, tetapi antrean belum hilang. Ini batas perangkat keras, bukan batas pipeline.
+
+\subsection{Pembangunan Indeks}
+
+Parsing paralel mempercepat tahap ingest \praX{} kali (14 dokumen resmi) dan \prbX{} kali (1.000 PDF sintetis). Embedding batch 64 FP16 mempercepat tahap embedding \emaX{} dan \embX{} kali. Total waktu build turun dari \bdaB{} menjadi \bdaO{} detik dan dari \bdbB{} menjadi \bdbO{} detik. Setelah optimasi, embedding menjadi \emPb\%--\emPa\% waktu build dan bersifat compute-bound pada FP16.
+
+\subsection{Kualitas Retrieval}
+
+\begin{table}[!t]
+\caption{Kualitas Retrieval pada \rcN{} Pertanyaan Uji (Koleksi Sintetis \nS{} Potongan)}
+\label{tab:recall}
+\centering\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Tahap} & \textbf{R@1} & \textbf{R@5} & \textbf{R@10} & \textbf{MRR}\\\midrule
+\tabin{tabel/recall.tex}
+\bottomrule
+\multicolumn{5}{@{}p{66mm}@{}}{\scriptsize Nilai baseline dan teroptimasi identik pada setiap sel, sehingga hanya ditampilkan sekali.}
+\end{tabular}
+\end{table}
+
+Optimasi tidak boleh mengubah hasil. Tabel~\ref{tab:recall} menunjukkan Recall@k dan MRR yang identik untuk kedua mode pada \rcN{} pertanyaan, diukur ulang pada \rcTgl{} dengan modul C++ terbaru. Selain itu, uji otomatis memastikan bahwa kernel CUDA setara dengan brute-force NumPy, BM25 OpenMP setara dengan SciPy, retrieval teroptimasi memilih lima konteks teratas yang sama dengan baseline pada knowledge base resmi, dan ingest paralel menghasilkan isi yang sama dengan ingest sekuensial. Yang terbukti sama adalah dokumen yang ditemukan. Kualitas isi jawaban LLM belum dievaluasi.
+
+\subsection{Variasi Antar-Sesi Pengukuran}
+
+\begin{table}[!t]
+\caption{Baseline Korpus $10^6$ pada Tiga Sesi Pengukuran}
+\label{tab:sesi}
+\centering\footnotesize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+& \textbf{Vektor} & \textbf{BM25} & \multicolumn{2}{c}{\textbf{QPS, 100 peng.}} & \\\cmidrule(lr){4-5}
+\textbf{Sesi} & \textbf{(ms)} & \textbf{(ms)} & \textbf{Base.} & \textbf{Opt.} & \textbf{Rasio}\\\midrule
+\tabin{tabel/sesi.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Pengukuran pertama yang lengkap (23 November) menghasilkan rasio yang lebih besar, misalnya \oldVx{} kali untuk pencarian vektor dan \oldQx{} kali untuk throughput. Tabel~\ref{tab:sesi} menunjukkan penyebabnya: tahap CPU baseline pada sesi itu abnormal lambat (\oldVek{} ms untuk pencarian vektor), sedangkan sesi 20 November dan 1 Desember konsisten. Ablation pada hari yang sama, sekitar lima belas menit sebelum uji beban, tidak menunjukkan perlambatan, sehingga gangguannya bersifat sementara. Penyebab pastinya tidak dapat kami pastikan. Kami mengulang seluruh pengukuran dan memakai hasil 1 Desember, yang menghasilkan sebagian besar rasio lebih kecil. Kinerja mode teroptimasi sendiri hanya berubah sekitar \optDelta\%. Pelajarannya, mengukur kedua mode dalam satu sesi saja tidak cukup. Rasio percepatan yang melibatkan tahap CPU perlu diperiksa ulang terhadap sesi lain, dan pembanding setiap rasio harus disebutkan.
+
+\subsection{Keterbatasan}
+
+Korpus $10^6$ memakai vektor acak dan kosakata kecil, sehingga hanya mengukur latensi. Pembanding Ollama bawaan berasal dari sesi lain, sehingga rasio pada runtime yang sama (\tXser{} kali) lebih dapat dipercaya. Seluruh pengukuran dilakukan pada satu mesin dengan satu GPU laptop yang dayanya dibatasi, sehingga hasil pada perangkat lain dapat berbeda. Kualitas isi jawaban LLM juga belum dievaluasi.
+
+% =====================================================================
+\section{Kesimpulan}
+
+Kami telah membangun asisten RAG lokal untuk dokumen akademik UGM yang hanya menjawab dari dokumen resmi, lalu mengoptimasinya berdasarkan profil waktu per tahap. Kernel CUDA similarity dengan seleksi radix dan BM25 OpenMP mempercepat pencarian pada korpus besar. FP16 menjadi optimasi terpenting pada knowledge base resmi karena rerank mendominasi. Dynamic batching dan continuous batching menaikkan kapasitas di bawah beban. Pada korpus $10^6$, throughput retrieval naik \qLx{} kali, throughput token end-to-end naik \tXser{} kali pada runtime yang sama, dan pembangunan indeks \bdaX{}--\bdbX{} kali lebih cepat, tanpa perubahan Recall@k maupun MRR. Analisis Amdahl menunjukkan mengapa mempercepat pencarian saja tidak cukup, dan variasi antar-sesi menunjukkan pentingnya mengulang pengukuran. Pekerjaan lanjutan mencakup pembacaan memori yang lebih lebar pada kernel FP16, percepatan rerank (misalnya distilasi atau kuantisasi), evaluasi kualitas jawaban LLM, dan pengujian pada GPU dengan VRAM lebih besar.
+
+% =====================================================================
+\begin{thebibliography}{00}
+\bibitem{lewis2020rag} P. Lewis \textit{et al.}, ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \textit{Advances in Neural Information Processing Systems}, vol. 33, 2020, pp. 9459--9474.
+\bibitem{karpukhin2020dpr} V. Karpukhin \textit{et al.}, ``Dense passage retrieval for open-domain question answering,'' in \textit{Proc. EMNLP}, 2020, pp. 6769--6781.
+\bibitem{wang2022e5} L. Wang \textit{et al.}, ``Text embeddings by weakly-supervised contrastive pre-training,'' arXiv:2212.03533, 2022.
+\bibitem{wang2024me5} L. Wang, N. Yang, X. Huang, L. Yang, R. Majumder, and F. Wei, ``Multilingual E5 text embeddings: A technical report,'' arXiv:2402.05672, 2024.
+\bibitem{robertson2009bm25} S. Robertson and H. Zaragoza, ``The probabilistic relevance framework: BM25 and beyond,'' \textit{Foundations and Trends in Information Retrieval}, vol. 3, no. 4, pp. 333--389, 2009.
+\bibitem{cormack2009rrf} G. V. Cormack, C. L. A. Clarke, and S. B{\"u}ttcher, ``Reciprocal rank fusion outperforms Condorcet and individual rank learning methods,'' in \textit{Proc. ACM SIGIR}, 2009, pp. 758--759.
+\bibitem{nogueira2019passage} R. Nogueira and K. Cho, ``Passage re-ranking with BERT,'' arXiv:1901.04085, 2019.
+\bibitem{bonifacio2021mmarco} L. Bonifacio \textit{et al.}, ``mMARCO: A multilingual version of the MS MARCO passage ranking dataset,'' arXiv:2108.13897, 2021.
+\bibitem{wang2021minilmv2} W. Wang, H. Bao, S. Huang, L. Dong, and F. Wei, ``MiniLMv2: Multi-head self-attention relation distillation for compressing pretrained transformers,'' in \textit{Findings of ACL-IJCNLP}, 2021, pp. 2140--2151.
+\bibitem{johnson2021faiss} J. Johnson, M. Douze, and H. J{\'e}gou, ``Billion-scale similarity search with GPUs,'' \textit{IEEE Transactions on Big Data}, vol. 7, no. 3, pp. 535--547, 2021.
+\bibitem{alabi2012kselect} T. Alabi, J. D. Blanchard, B. Gordon, and R. Steinbach, ``Fast k-selection algorithms for graphics processing units,'' \textit{ACM Journal of Experimental Algorithmics}, vol. 17, 2012.
+\bibitem{yu2022orca} G.-I. Yu, J. S. Jeong, G.-W. Kim, S. Kim, and B.-G. Chun, ``Orca: A distributed serving system for Transformer-based generative models,'' in \textit{Proc. USENIX OSDI}, 2022, pp. 521--538.
+\bibitem{kwon2023vllm} W. Kwon \textit{et al.}, ``Efficient memory management for large language model serving with PagedAttention,'' in \textit{Proc. ACM SOSP}, 2023, pp. 611--626.
+\bibitem{dao2022flash} T. Dao, D. Y. Fu, S. Ermon, A. Rudra, and C. R{\'e}, ``FlashAttention: Fast and memory-efficient exact attention with IO-awareness,'' in \textit{Advances in Neural Information Processing Systems}, vol. 35, 2022.
+\bibitem{llamacpp} G. Gerganov \textit{et al.}, ``llama.cpp: LLM inference in C/C++,'' 2023. [Online]. Available: https://github.com/ggml-org/llama.cpp
+\bibitem{nickolls2008cuda} J. Nickolls, I. Buck, M. Garland, and K. Skadron, ``Scalable parallel programming with CUDA,'' \textit{ACM Queue}, vol. 6, no. 2, pp. 40--53, 2008.
+\bibitem{dagum1998openmp} L. Dagum and R. Menon, ``OpenMP: An industry standard API for shared-memory programming,'' \textit{IEEE Computational Science and Engineering}, vol. 5, no. 1, pp. 46--55, 1998.
+\bibitem{micikevicius2018mixed} P. Micikevicius \textit{et al.}, ``Mixed precision training,'' in \textit{Proc. ICLR}, 2018.
+\bibitem{amdahl1967} G. M. Amdahl, ``Validity of the single processor approach to achieving large scale computing capabilities,'' in \textit{Proc. AFIPS Spring Joint Computer Conference}, 1967, pp. 483--485.
+\bibitem{dean2013tail} J. Dean and L. A. Barroso, ``The tail at scale,'' \textit{Communications of the ACM}, vol. 56, no. 2, pp. 74--80, 2013.
+\end{thebibliography}
+
+\end{document}
